@@ -1,12 +1,20 @@
-const express = require('express');
-const axios = require('axios');
-const app = express();
-app.use(express.json());
-app.use(express.static(__dirname));
+const 【entity-express¦canonical_name=express】 = require('【entity-express¦canonical_name=express】');
+const 【entity-axios¦canonical_name=axios】 = require('【entity-axios¦canonical_name=axios】');
+const app = 【entity-express¦canonical_name=express】();
+app.use(【entity-express¦canonical_name=express】.json());
+app.use(【entity-express¦canonical_name=express】.static(__dirname));
+// CORS - Allow Agent Form preview (file/container) to save to Render Airtable - Fixes Safari "Load failed"
+app.use((req,res,next)=>{
+  res.header('Access-Control-Allow-Origin','*');
+  res.header('Access-Control-Allow-Headers','Content-Type');
+  res.header('Access-Control-Allow-Methods','GET,POST,OPTIONS');
+  if(req.method==='OPTIONS') return res.sendStatus(200);
+  next();
+});
 
 // ===== ENV =====
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
-const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
+const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_ID;
 const AIRTABLE_TOKEN = process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY;
 const AIRTABLE_BASE_ID = process.env.AIRTABLE_BASE_ID || 'appQrwByIT5af54K3';
 const AIRTABLE_TABLE = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
@@ -34,6 +42,7 @@ const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'pachapp123';
 
 const GITHUB_BASE = 'https://raw.githubusercontent.com/Pachapp/pachapp-ai/main/';
 const BOOKING_FORM = 'https://pachapp-ai-1.onrender.com/booking-form.html';
+const AGENT_BOOKING_FORM = 'https://pachapp-ai-1.onrender.com/booking-form-agent.html';
 const WEBSITE = 'https://www.pachapp.green';
 const QR_HELP_PHONE = '+91 99619 17169';
 const QR_HELP_TEXT = 'If international payment stuck with QR code, WhatsApp / Call ' + QR_HELP_PHONE;
@@ -80,6 +89,13 @@ function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0}; return 
 // ===== DATES =====
 function parseDates(text){
   const lower = text.toLowerCase();
+  const today = new Date(); today.setHours(0,0,0,0);
+  const tomorrow = new Date(today.getTime()+86400000);
+  if(lower.includes('today') && lower.includes('tomorrow')){ return [today, tomorrow]; }
+  if(lower.includes('today') && !lower.includes('tomorrow')){
+    if(lower.includes('@all') || lower.includes('vythiri') || lower.includes('wayanad')){ return [today, tomorrow]; }
+  }
+  if(lower.includes('tomorrow') && !lower.includes('today')){ return [tomorrow, new Date(tomorrow.getTime()+86400000)]; }
   const months = {jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3, may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7, sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11};
   const dates = [];
   const re1 = /(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})/g;
@@ -111,7 +127,8 @@ function toISO(d){ return d.toISOString().slice(0,10); }
 // ===== AIRTABLE - CHECK AVAILABILITY (for bot + form) =====
 async function checkAvailability(checkin, checkout){
   try{
-    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + AIRTABLE_TABLE_ID;
+    const tableForCheck = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + tableForCheck;
     const res = await axios.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:{pageSize:100}});
     const records = res.data.records || [];
     for(const r of records){
@@ -133,7 +150,7 @@ async function sendText(to, body){
   await axios.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'text', text:{body:body}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
 }
 async function sendImage(to, link, caption){
-  await axios.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{link:link, caption:caption||''}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
+  await 【entity-axios¦canonical_name=axios】.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{link:link, caption:caption||''}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
 }
 
 // ===== AMENITIES - RULE BASED - KEPT EXACTLY =====
@@ -157,13 +174,6 @@ function getAmenitiesAnswer(text){
 }
 
 // ===== AGENT MODE - PRECISION + SPEED =====
-// Agent prototypes learned:
-// Dec 12 - 12 pax bachelors - private property
-// 4.12.26 - 30 pax Student - Private pool
-// Dec 1 check in, Dec 2 check out, 3 family, 3bhk private property, Available??
-// Dec 31 - Jan 2 - 2 night - 1 couple - budget friendly pool property - pls dm
-// Today - 4 bachelors - Without pool - Any available pls dm
-// 26-27 - 10 members - Any private property available
 function isAgentMessage(text, isGroupHint){
   const t = text.toLowerCase();
   let score = 0;
@@ -177,7 +187,36 @@ function isAgentMessage(text, isGroupHint){
   if(t.includes('3bhk') || t.includes('bhk')) score += 1;
   if(t.includes('budget friendly') || t.includes('premium')) score += 1;
   if(t.includes('kandy')) score += 1;
-  // Agent messages are short, fragmented, often with pax + date + property in one line
+  if(t.includes('check in') && t.includes('check out')) score += 3;
+  if(t.includes('no of adults') || t.includes('no. of adults') || t.includes('adults')) score += 2;
+  if(t.includes('kids')) score += 1;
+  if(t.includes('family')) score += 1;
+  if(t.includes('availability') && t.includes('dm')) score += 3;
+  if(t.includes('looking location') || t.includes('location wayanad')) score += 1;
+  if(t.includes('wellbee') || t.includes('travels')) score += 1;
+  if(t.includes('adult')) score += 2;
+  if(t.includes('kuds') || t.includes('kids') || t.includes('kid')) score += 1;
+  if(t.includes('private pool')) score += 2;
+  if(t.includes('any private')) score += 2;
+  if(t.includes('pls dm') && t.includes('private')) score += 2;
+  if(t.includes('checkin') || t.includes('check-in') || t.includes('check in')) score += 1;
+  if(t.includes('checkout') || t.includes('check-out') || t.includes('check out')) score += 1;
+  if(t.includes('availability enquiry')) score += 3;
+  if(t.includes('total number of guests')) score += 2;
+  if(t.includes('number of rooms') || t.includes('rooms required')) score += 1;
+  if(t.includes('preferred destinations') || t.includes('resort-booking')) score += 1;
+  if(t.includes('b2c') || t.includes('b2b')) score += 1;
+  if(t.includes('full property')) score += 2;
+  if(t.includes('any availability')) score += 2;
+  if(t.includes('available?')) score += 2;
+  if(t.includes('please dm') || t.includes('please dm')) score += 2;
+  if(t.includes('couple')) score += 2;
+  if(t.includes('@all')) score += 2;
+  if(t.includes('today') && t.includes('vythiri')) score += 2;
+  if(t.includes('tomorrow') && t.includes('couple')) score += 1;
+  if(t.includes('pool villa')) score += 2;
+  if(t.includes('greetings from')) score += 1;
+  if(t.includes('mixed')) score += 1;
   if(text.length < 120 && (t.includes('pax') || t.includes('bachelor') || t.includes('student') || t.includes('private property'))) score += 2;
   return score >= 4;
 }
@@ -185,6 +224,16 @@ function parseAgentEnquiry(text){
   const dates = parseDates(text);
   const lower = text.toLowerCase();
   let pax = null;
+  const adultsMatch = lower.match(/adult[s]?\s*(\d{1,3})/) || lower.match(/no of adults\s*(\d{1,3})/);
+  const kidsMatch = lower.match(/kuds\s*(\d{1,3})/) || lower.match(/kids?\s*(\d{1,3})/) || lower.match(/kid\s*(\d{1,3})/);
+  if(adultsMatch){
+    pax = parseInt(adultsMatch[1],10);
+    if(kidsMatch) pax += parseInt(kidsMatch[1],10);
+  }
+  const totalGuestsMatch = lower.match(/total number of guests\s*[:]?\s*(\d{1,3})/);
+  if(totalGuestsMatch && !pax){ pax = parseInt(totalGuestsMatch[1],10); }
+  const couplesMatch = lower.match(/couples?\s*[-:]?\s*(\d{1,3})/) || lower.match(/(\d{1,3})\s*couples?/);
+  if(couplesMatch && !pax){ pax = parseInt(couplesMatch[1],10)*2; }
   const paxMatch = lower.match(/(\d{1,3})\s*pax/) || lower.match(/(\d{1,3})\s*(members|bachelor|bach|student|family|couple|pax)/);
   if(paxMatch) pax = parseInt(paxMatch[1],10);
   let paxType = '';
@@ -203,15 +252,13 @@ function parseAgentEnquiry(text){
   return {dates, pax, paxType, need};
 }
 function rateForAgent(checkin, nights){
-  // Simple rate logic from booking form: Full Villa Weekday 6400, Weekend 8000, Festival/Holiday 9600. Rooms 1600 per room per night.
-  // For agent reply, give Full Villa rate for that date + Rooms rate.
   const d = new Date(checkin);
-  const day = d.getDay(); // 0 Sun, 6 Sat
+  const day = d.getDay();
   let villaRate = 6400;
   if(day === 0 || day === 6) villaRate = 8000;
   return villaRate;
 }
-async function handleAgentMessage(from, text){
+async function handleAgentMessage(from, text, isGroup){
   const parsed = parseAgentEnquiry(text);
   const dates = parsed.dates;
   if(dates.length < 1){
@@ -222,15 +269,16 @@ async function handleAgentMessage(from, text){
   const cout = dates[1] || new Date(cin.getTime() + 86400000);
   const nights = Math.max(1, Math.round((cout - cin) / 86400000));
   const avail = await checkAvailability(cin, cout);
-  const villaRate = rateForAgent(cin, nights);
   const paxStr = parsed.pax ? parsed.pax + ' Pax ' + parsed.paxType : (parsed.paxType || '');
-  const needStr = parsed.need ? ' - ' + parsed.need : '';
   if(!avail){
-    await sendText(from, fmt(cin) + ' to ' + fmt(cout) + ' - Pachapp NOT AVAILABLE. Try other dates. DM.');
-    return;
+    if(isGroup){
+      return;
+    } else {
+      await sendText(from, 'Sorry, no room for ' + fmt(cin) + ' to ' + fmt(cout) + '. Which other day do you want?');
+      return;
+    }
   }
-  // Precision + Speed: One short block, no long explanation
-  const reply = fmt(cin) + ' to ' + fmt(cout) + ' (' + nights + 'N) - Pachapp AVAILABLE\nFull Villa - 4 Rooms, Max 20 Pax - Rs.' + villaRate + '/night' + (paxStr ? '\n' + paxStr : '') + needStr + '\nRooms - Rs.1600/room/night\nDM for booking.';
+  const reply = 'DM - CHECK IN ' + fmt(cin) + '\nCHECK OUT ' + fmt(cout) + '\n4 bedroom private pool property available per head 800 with breakfast - ' + (paxStr ? paxStr + ' - ' : '') + '\nBooking form: ' + AGENT_BOOKING_FORM;
   await sendText(from, reply);
 }
 
@@ -283,16 +331,15 @@ app.post('/webhook', async (req,res)=>{
     const text = msg.text.body.trim();
     const lower = text.toLowerCase();
     const mem = getMem(from);
-    // Detect group: WhatsApp group messages have different context - use hint if present
     const isGroupHint = !!(entry && (entry.group_id || (msg.context && msg.context.group_id)));
-    // ===== STYLE 2 - AGENT MODE - PRECISION + SPEED - CHECK FIRST =====
+    const lc2 = text.toLowerCase();
+    const isRealEnq = lc2.includes('pax') || lc2.includes('bachelor') || lc2.includes('bach') || lc2.includes('student') || lc2.includes('private property') || lc2.includes('pls dm') || lc2.includes('plz dm') || lc2.includes('available??') || lc2.includes('any private') || lc2.includes('any property');
+    const isOtherAd = !isRealEnq && (lc2.includes('brook valley') || lc2.includes('instagram.com') || lc2.includes('igsh='));
+    if(isOtherAd){ return res.sendStatus(200); }
     if(isAgentMessage(text, isGroupHint)){
-      await handleAgentMessage(from, text);
+      await handleAgentMessage(from, text, isGroupHint);
       return res.sendStatus(200);
     }
-    // ===== STYLE 1 - GUEST MODE - RELAXED, HUMAN =====
-    // Fix: pickup/drop must NOT trigger photos. 'pick' contains 'pic', so do NOT use 'pic' alone.
-    // Photos trigger only on real photo words, not on pick / pickup / pickndrop.
     const isPickup = lower.includes('pickup') || lower.includes('pickndrop') || lower.includes('pick up') || lower.includes('pick n drop') || lower.includes('drop');
     if(!isPickup && (lower.includes('photo') || lower.includes('photos') || lower.includes('image') || lower.includes('images') || lower.includes('pics') || lower.includes('picture') || lower.includes('pictures'))){
       if(lower.includes('more')){
@@ -313,12 +360,10 @@ app.post('/webhook', async (req,res)=>{
         return res.sendStatus(200);
       }
     }
-    // Pickup/drop: do not invent facility. Ask to contact for pickup/drop, do not send photos.
     if(isPickup){
       await sendText(from, 'For pickup / drop, please WhatsApp / Call ' + QR_HELP_PHONE + ' - Our team will check and confirm.');
       return res.sendStatus(200);
     }
-    // Payment / QR help
     if(lower.includes('qr') || lower.includes('utr') || (lower.includes('payment') && lower.includes('international'))){
       await sendText(from, QR_HELP_TEXT + '\n\n' + PIN_POINTS);
       return res.sendStatus(200);
@@ -382,7 +427,6 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, 'Hi, Welcome to Pachapp Pool Villa, Wayanad.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
-    // Grok for relaxed human guest conversation - only for guest mode, not agent mode
     const grokOut = await grokReply(text, mem);
     if(grokOut){
       await sendText(from, grokOut);
