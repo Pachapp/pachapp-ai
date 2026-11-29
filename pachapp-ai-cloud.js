@@ -80,6 +80,15 @@ function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0}; return 
 // ===== DATES =====
 function parseDates(text){
   const lower = text.toLowerCase();
+  // NEW: today / tomorrow - Agent style: "Today check in, tomorrow check out", "@all today vythiri", "Tomorrow 1 couple"
+  const today = new Date(); today.setHours(0,0,0,0);
+  const tomorrow = new Date(today.getTime()+86400000);
+  if(lower.includes('today') && lower.includes('tomorrow')){ return [today, tomorrow]; }
+  if(lower.includes('today') && !lower.includes('tomorrow')){
+    // "today vythiri" = today to tomorrow
+    if(lower.includes('@all') || lower.includes('vythiri') || lower.includes('wayanad')){ return [today, tomorrow]; }
+  }
+  if(lower.includes('tomorrow') && !lower.includes('today')){ return [tomorrow, new Date(tomorrow.getTime()+86400000)]; }
   const months = {jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3, may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7, sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11};
   const dates = [];
   const re1 = /(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})/g;
@@ -186,6 +195,31 @@ function isAgentMessage(text, isGroupHint){
   if(t.includes('availability') && t.includes('dm')) score += 3;
   if(t.includes('looking location') || t.includes('location wayanad')) score += 1;
   if(t.includes('wellbee') || t.includes('travels')) score += 1;
+  // NEW - Reshmai style: Dec 28 Adult 7 Kuds 2 Any private pool property pls dm
+  if(t.includes('adult')) score += 2;
+  if(t.includes('kuds') || t.includes('kids') || t.includes('kid')) score += 1;
+  if(t.includes('private pool')) score += 2;
+  if(t.includes('any private')) score += 2;
+  if(t.includes('pls dm') && t.includes('private')) score += 2;
+  // NEW 10 SAMPLES - Learn all possibilities
+  if(t.includes('checkin') || t.includes('check-in') || t.includes('check in')) score += 1;
+  if(t.includes('checkout') || t.includes('check-out') || t.includes('check out')) score += 1;
+  if(t.includes('availability enquiry')) score += 3;
+  if(t.includes('total number of guests')) score += 2;
+  if(t.includes('number of rooms') || t.includes('rooms required')) score += 1;
+  if(t.includes('preferred destinations') || t.includes('resort-booking')) score += 1;
+  if(t.includes('b2c') || t.includes('b2b')) score += 1;
+  if(t.includes('full property')) score += 2;
+  if(t.includes('any availability')) score += 2;
+  if(t.includes('available?')) score += 2;
+  if(t.includes('please dm') || t.includes('please dm')) score += 2;
+  if(t.includes('couple')) score += 2;
+  if(t.includes('@all')) score += 2;
+  if(t.includes('today') && t.includes('vythiri')) score += 2;
+  if(t.includes('tomorrow') && t.includes('couple')) score += 1;
+  if(t.includes('pool villa')) score += 2;
+  if(t.includes('greetings from')) score += 1;
+  if(t.includes('mixed')) score += 1;
   // Agent messages are short, fragmented, often with pax + date + property in one line
   if(text.length < 120 && (t.includes('pax') || t.includes('bachelor') || t.includes('student') || t.includes('private property'))) score += 2;
   return score >= 4;
@@ -195,12 +229,16 @@ function parseAgentEnquiry(text){
   const lower = text.toLowerCase();
   let pax = null;
   // NEW: NO OF ADULTS 33 + KIDS 8 = Total Pax
-  const adultsMatch = lower.match(/adults\s*(\d{1,3})/) || lower.match(/no of adults\s*(\d{1,3})/);
-  const kidsMatch = lower.match(/kids\s*(\d{1,3})/);
+  const adultsMatch = lower.match(/adult[s]?\s*(\d{1,3})/) || lower.match(/no of adults\s*(\d{1,3})/);
+  const kidsMatch = lower.match(/kuds\s*(\d{1,3})/) || lower.match(/kids?\s*(\d{1,3})/) || lower.match(/kid\s*(\d{1,3})/);
   if(adultsMatch){
     pax = parseInt(adultsMatch[1],10);
     if(kidsMatch) pax += parseInt(kidsMatch[1],10);
   }
+  const totalGuestsMatch = lower.match(/total number of guests\s*[:]?\s*(\d{1,3})/);
+  if(totalGuestsMatch && !pax){ pax = parseInt(totalGuestsMatch[1],10); }
+  const couplesMatch = lower.match(/couples?\s*[-:]?\s*(\d{1,3})/) || lower.match(/(\d{1,3})\s*couples?/);
+  if(couplesMatch && !pax){ pax = parseInt(couplesMatch[1],10)*2; }
   const paxMatch = lower.match(/(\d{1,3})\s*pax/) || lower.match(/(\d{1,3})\s*(members|bachelor|bach|student|family|couple|pax)/);
   if(paxMatch) pax = parseInt(paxMatch[1],10);
   let paxType = '';
