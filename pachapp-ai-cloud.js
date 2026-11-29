@@ -178,6 +178,14 @@ function isAgentMessage(text, isGroupHint){
   if(t.includes('3bhk') || t.includes('bhk')) score += 1;
   if(t.includes('budget friendly') || t.includes('premium')) score += 1;
   if(t.includes('kandy')) score += 1;
+  // NEW AGENT STYLE - WELLBEE TRAVELS: CHECK IN / CHECK OUT / NO OF ADULTS / KIDS / FAMILY / AVAILABILITY PLEASE DM
+  if(t.includes('check in') && t.includes('check out')) score += 3;
+  if(t.includes('no of adults') || t.includes('no. of adults') || t.includes('adults')) score += 2;
+  if(t.includes('kids')) score += 1;
+  if(t.includes('family')) score += 1;
+  if(t.includes('availability') && t.includes('dm')) score += 3;
+  if(t.includes('looking location') || t.includes('location wayanad')) score += 1;
+  if(t.includes('wellbee') || t.includes('travels')) score += 1;
   // Agent messages are short, fragmented, often with pax + date + property in one line
   if(text.length < 120 && (t.includes('pax') || t.includes('bachelor') || t.includes('student') || t.includes('private property'))) score += 2;
   return score >= 4;
@@ -186,6 +194,13 @@ function parseAgentEnquiry(text){
   const dates = parseDates(text);
   const lower = text.toLowerCase();
   let pax = null;
+  // NEW: NO OF ADULTS 33 + KIDS 8 = Total Pax
+  const adultsMatch = lower.match(/adults\s*(\d{1,3})/) || lower.match(/no of adults\s*(\d{1,3})/);
+  const kidsMatch = lower.match(/kids\s*(\d{1,3})/);
+  if(adultsMatch){
+    pax = parseInt(adultsMatch[1],10);
+    if(kidsMatch) pax += parseInt(kidsMatch[1],10);
+  }
   const paxMatch = lower.match(/(\d{1,3})\s*pax/) || lower.match(/(\d{1,3})\s*(members|bachelor|bach|student|family|couple|pax)/);
   if(paxMatch) pax = parseInt(paxMatch[1],10);
   let paxType = '';
@@ -236,7 +251,8 @@ async function handleAgentMessage(from, text, isGroup){
   }
   // CORRECTION 2 - Format: "4 bedroom private pool property available per head 800 with breakfast" - Precise + Fast
   // CORRECTION 3 - Private DM only: send to 'from' (agent personal number), never to group ID.
-  const reply = '4 bedroom private pool property available per head 800 with breakfast - ' + fmt(cin) + ' to ' + fmt(cout) + (paxStr ? ' - ' + paxStr : '') + ' - DM';
+  // NEW FORMAT from user: DM - CHECK IN ... CHECK OUT ... 4 bedroom ... Shall I send you the booking form?
+  const reply = 'DM - CHECK IN ' + fmt(cin) + '\nCHECK OUT ' + fmt(cout) + '\n4 bedroom private pool property available per head 800 with breakfast - ' + (paxStr ? paxStr + ' - ' : '') + '\nShall I send you the booking form?';
   await sendText(from, reply);
 }
 
