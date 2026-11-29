@@ -1,100 +1,279 @@
 const express = require('express');
 const axios = require('axios');
-// V44 Gork via axios - NO gorq-sdk needed
-const groqReady = !!process.env.GROQ_API_KEY;
-console.log('GROQ READY:' + groqReady);
-
 const app = express();
 app.use(express.json());
 app.use(express.static(__dirname));
+
+// ===== ENV =====
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
-const PHONE_NUMBER_ID = '606463179209554';
-const AIRTABLE_API_KEY = process.env.AIRTABLE_API_KEY;
+const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
+const AIRTABLE_TOKEN = process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY;
 const AIRTABLE_BASE_ID = process.env.AIRTABLE_BASE_ID || 'appQrwByIT5af54K3';
+const AIRTABLE_TABLE = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
 const AIRTABLE_TABLE_ID = process.env.AIRTABLE_TABLE_ID || 'tbleQTjZjOAbPq3sd';
+const GROQ_API_KEY = process.env.GROQ_API_KEY || process.env.GROQ_KEY;
+const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'pachapp123';
+
+// ===== PACHAPP AI AGENT - AIM =====
+// Aim: Talking and convincing the guest and tactfully doing the business with the guest.
+// 1. AI that communicates with guest mimicking human intelligent behaviour.
+// 2. Booking form which takes data from guest.
+// 3. Airtable brain memorising every data for processing.
+// 4. Income and Expense data sheet to obtain data from staff and keep monthly sheet (to expand).
+// 5. Online advertising processor which conducts timely ads on appropriate media (to expand).
+// 2 STYLES:
+// Style 1 - Normal Guest - Relaxed, human, explain everything, different medias where WhatsApp is presented.
+// Style 2 - Agents - Precision + Speed, ONLY through WhatsApp Groups.
+// Agent Groups (for memory, detection is by message style + group):
+// - Wayanad Resort Availability C/o Tripvalley, Sulthan Bathery
+// - Wayanad Rooms Availability Update Group
+// - Wayanad Resort & Homestay
+// - Wayanad Resort Availability C/O Routebox
+// - Resort Store Booking Details 2
+// - AKTA - WAYANAD
+
 const GITHUB_BASE = 'https://raw.githubusercontent.com/Pachapp/pachapp-ai/main/';
 const BOOKING_FORM = 'https://pachapp-ai-1.onrender.com/booking-form.html';
 const WEBSITE = 'https://www.pachapp.green';
+const QR_HELP_PHONE = '+91 99619 17169';
+const QR_HELP_TEXT = 'If international payment stuck with QR code, WhatsApp / Call ' + QR_HELP_PHONE;
+
 const FIRST_PHOTOS = [GITHUB_BASE + 'room1.jpg', GITHUB_BASE + 'outdoor1.jpg', GITHUB_BASE + 'pool1.jpg'];
 const SECOND_PHOTOS = [GITHUB_BASE + 'room1.jpg', GITHUB_BASE + 'room2.jpg', GITHUB_BASE + 'room3.jpg', GITHUB_BASE + 'room4.jpg', GITHUB_BASE + 'pool1.jpg', GITHUB_BASE + 'pool2.jpg', GITHUB_BASE + 'pool3.jpg', GITHUB_BASE + 'outdoor1.jpg', GITHUB_BASE + 'outdoor2.jpg', GITHUB_BASE + 'outdoor3.jpg'];
 
-const memory = {};
-function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0, history:[], checkin:null, checkout:null, villaType:''}; return memory[phone]; }
+const CHECKIN = '2 PM';
+const CHECKOUT = '12 PM';
+const MAX_GUESTS = 'Max 20 guests for Full Villa';
+const ROOMS_INFO = '4 rooms, all King size beds, each room has attached bathroom, total 7 bathrooms. Bed linen, towels, toiletries provided. Extra mattress / extra person charge applies.';
+const FACILITIES = 'Wi-Fi, CCTV, TV, Hot water, Filtered water, Free and Paid Breakfast / Dinner, Pet friendly (Rs 1000 pet charge), Free parking for 6 cars, Private Kitchen with stove, fridge, utensils, kettle (kettle in kitchen, not in room), Inverter for power backup, First aid kit, Fire extinguisher, Caretaker on call 24 hours, Housekeeping / Cleaning if asked';
+const ACTIVITIES = 'Library (books inside villa), Art Gallery (Photography inside villa), Meeting hall inside villa for 20-40 people, Swimming pool, Pool Jacuzzi in pool';
+const GAMES = 'Chess, Ludo, Snake and ladder, Carrom board, Badminton, Jumping rope';
+const FOOD_INFO = 'Breakfast Free for Full Villa only. Dinner Paid Rs 250. Tea / Coffee Free and Paid options. Kettle in kitchen, not in room.';
+const POOL_INFO = 'Pool Private, Depth 120 cm, Kids allowed with adult, Pool towels not provided, Pool Jacuzzi in pool, Working Yes. Pool: 8 AM to 11 PM. Please always enquire with the staff in charge.';
+const PAID_BARBECUE = 'Barbecue - Free for self use, Rs 250 for staff assistance, Rs 750 per 1 Kg of Chicken Barbecue serving.';
+const PAID_CAMPFIRE = 'Campfire - Rs 500.';
+const MUSIC_RENT = 'Music instruments on Rent - Keyboard (Thomman 88 keys): Rs 2000, Roland rhythm pad: Rs 1000, Guitar (Washburn electric): Rs 1000, Tabla: Rs 1000.';
+const TIMINGS = 'Starting time - Pool: 8 AM, Campfire: 7 PM, Music: 7 PM. Closing time - Pool: 11 PM, Music: 11 PM, Campfire: 11 PM, Grill: 11 PM. Swimming pool - please always enquire with the staff in charge.';
+const RULES = 'Smoking allowed, but drinks and smokes not allowed in music rooms. Alcohol allowed. Party / DJ allowed, Music till 11 PM. Early check-in / Late check-out charge applies.';
+const PIN_POINTS = '20% Advance mandatory. Advance is not refundable. Balance payments at check-in time. Please show your valid ID at arrival. Diseased are not allowed in the pool. No Outdoor Activities in bad weather.';
+const NEARBY = 'All nearby within 2 km. Tea plantation view Yes, Mountain view Yes.';
+const AMENITIES_SUMMARY = 'Pachapp Pool Villa - Wayanad\n\nArrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n\n' + MAX_GUESTS + '\n' + ROOMS_INFO + '\n\nFacilities: ' + FACILITIES + '\n\nActivities: ' + ACTIVITIES + '\n\nGames: ' + GAMES + '\n\nFood: ' + FOOD_INFO + '\n\nPool: ' + POOL_INFO + '\n\nPaid Activities: ' + PAID_BARBECUE + ' ' + PAID_CAMPFIRE + '\n\n' + MUSIC_RENT + '\n\nTimings: ' + TIMINGS + '\n\nRules: ' + RULES + '\n\nNearby: ' + NEARBY + '\n\nImportant: ' + PIN_POINTS;
 
+// ===== GROK VIA AXIOS - V44 - DO NOT REMOVE =====
+let groqReady = false;
+if (GROQ_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
+const GROQ_MODEL = 'openai/gpt-oss-20b';
+async function grokReply(userText, mem){
+  if(!groqReady) return null;
+  try{
+    const systemPrompt = 'You are Pachapp AI Agent for Pachapp Pool Villa, Wayanad. Aim: Talking and convincing the guest and tactfully doing the business with the guest. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + ' If guest asks for photos, say you will send photos. If guest asks for availability, ask dates. Keep replies short, human, warm. Do not mention you are AI unless asked.';
+    const r = await axios.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: systemPrompt}, {role:'user', content: userText}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
+    const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
+    return out ? out.trim() : null;
+  }catch(e){ console.log('GROK ERROR ' + e.message); return null; }
+}
+
+// ===== MEMORY =====
+const memory = {};
+function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0}; return memory[phone]; }
+
+// ===== DATES =====
 function parseDates(text){
   const lower = text.toLowerCase();
   const months = {jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3, may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7, sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11};
   const dates = [];
-  const re1 = /(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})/g; let m;
-  while((m=re1.exec(lower))!==null){ let d=parseInt(m[1],10), mo=parseInt(m[2],10)-1; if(mo>=0 && mo<12 && d>=1 && d<=31){ let y=new Date().getFullYear(); let dt=new Date(y,mo,d); if(dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1); dates.push(dt); } }
+  const re1 = /(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})/g;
+  let m;
+  while((m=re1.exec(lower))!==null){
+    let d=parseInt(m[1],10), mo=parseInt(m[2],10)-1;
+    if(mo>=0 && mo<12 && d>=1 && d<=31){
+      let y=new Date().getFullYear();
+      let dt=new Date(y,mo,d);
+      if(dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1);
+      dates.push(dt);
+    }
+  }
   const parts = lower.replace(/,/g,' ').split(/\s+/);
-  for(let i=0;i<parts.length;i++){ if(months[parts[i]]!==undefined){ let mo=months[parts[i]]; let d=null; if(i>0 && /^\d{1,2}$/.test(parts[i-1])) d=parseInt(parts[i-1],10); else if(i+1<parts.length && /^\d{1,2}$/.test(parts[i+1])) d=parseInt(parts[i+1],10); if(d){ let y=new Date().getFullYear(); let dt=new Date(y,mo,d); if(dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1); if(!dates.find(x=>x.getTime()===dt.getTime())) dates.push(dt); } } }
-  // tomorrow / today / weekend / next friday
-  const today = new Date(); today.setHours(0,0,0,0);
-  if(lower.includes('tomorrow')) dates.push(new Date(today.getTime()+86400000));
-  if(lower.includes('today')) dates.push(new Date(today.getTime()));
-  if(lower.includes('next weekend') || lower.includes('weekend')){ let d=new Date(today); d.setDate(d.getDate()+((6-d.getDay()+7)%7)); dates.push(d); }
+  for(let i=0;i<parts.length;i++){
+    if(months[parts[i]]!==undefined){
+      let mo=months[parts[i]];
+      let d=null;
+      if(i>0 && /^\d{1,2}$/.test(parts[i-1])) d=parseInt(parts[i-1],10);
+      else if(i+1<parts.length && /^\d{1,2}$/.test(parts[i+1])) d=parseInt(parts[i+1],10);
+      if(d){ let y=new Date().getFullYear(); let dt=new Date(y,mo,d); if(dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1); if(!dates.find(x=>x.getTime()===dt.getTime())) dates.push(dt); }
+    }
+  }
   return dates.sort((a,b)=>a-b);
 }
-function todayIST(){ const ist = new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'})); ist.setHours(0,0,0,0); return ist; }
 function fmt(d){ return d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}); }
+function toISO(d){ return d.toISOString().slice(0,10); }
+
+// ===== AIRTABLE - CHECK AVAILABILITY (for bot + form) =====
 async function checkAvailability(checkin, checkout){
   try{
     const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + AIRTABLE_TABLE_ID;
-    const res = await axios.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_API_KEY}, params:{pageSize:100}});
+    const res = await axios.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:{pageSize:100}});
     const records = res.data.records || [];
-    for(const r of records){ const f = r.fields || {}; const exIn = f.Checkin || f['Check-in'] || f.CheckIn || f.Date; const exOut = f.Checkout || f['Check-out'] || f.CheckOut; if(!exIn || !exOut) continue; const eIn = new Date(exIn), eOut = new Date(exOut); if(checkin < eOut && checkout > eIn) return false; }
+    for(const r of records){
+      const f = r.fields || {};
+      if(f.Status === 'Cancelled') continue;
+      const exIn = f.Checkin || f['Check-in'] || f.CheckIn || f.Date;
+      const exOut = f.Checkout || f['Check-out'] || f.CheckOut;
+      if(!exIn || !exOut) continue;
+      const eIn = new Date(exIn), eOut = new Date(exOut);
+      if(checkin < eOut && checkout > eIn) return false;
+    }
     return true;
   }catch(e){ console.log('AVAIL ERROR ' + e.message); return true; }
 }
-async function sendText(to, body){ await axios.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'text', text:{body:body}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}}); }
-async function sendImage(to, link, caption){ await axios.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{link:link, caption:caption||''}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}}); }
 
-// BEAUTIFUL HUMAN HOST - Grok is the brain. No keyword spaghetti. Grok understands meaning like a human.
-async function askGrokHuman(userText, mem, availInfo){
-  if(!groqReady) return null;
-  const systemPrompt = `You are Uday, the warm, wise, mature human host of Pachapp Pool Villa, Wayanad, Kerala. You talk like a beautiful human, not a robot. You never repeat the same greeting. You remember what guest said. You answer directly, then ask only ONE question.
-
-YOUR REAL DATA - Never invent anything else. If guest asks something not in this data, say you will check with host, do not make up:
-- Location: Pachapp Pool Villa, Wayanad, Kerala. Tea plantation view Yes, Mountain view Yes. Nearby all within 2 km. Website https://www.pachapp.green has map. For exact Google coordinates / live pin, say "Please see website for map, or I will share live pin from host" - Never invent lat/long numbers.
-- Rooms: 4 rooms, all King size beds, each room attached bathroom, total 7 bathrooms. Bed linen, towels, toiletries provided. Pool towels NOT provided. Max 20 guests for Full Villa. Extra mattress / extra person charge applies.
-- Arrival 2 PM, Departure 12 PM.
-- Facilities: Wi-Fi, CCTV, TV, Hot water, Filtered water, Free and Paid Breakfast/Dinner, Pet friendly Rs 1000, Free parking 6 cars, Private Kitchen with stove, fridge, utensils, kettle (kettle in kitchen not room), Inverter, First aid kit, Fire extinguisher, Caretaker 24 hours, Housekeeping if asked.
-- Food: Breakfast free for Full Villa only. Dinner Rs 250. Tea/Coffee Paid.
-- Pool: Private, Depth 120 cm, Kids with adult, Jacuzzi in pool working, Pool 8 AM-11 PM.
-- Activities: Library (books inside villa), Art Gallery (Photography inside villa), Meeting hall inside villa 20-40 people, Swimming pool.
-- Games: Chess, Ludo, Snake and ladder, Carrom board, Badminton, Jumping rope. No football ground, No playground.
-- Paid: Barbecue free self use, Rs 250 staff help, Rs 750 per 1 Kg Chicken, Grill till 11 PM. Campfire Rs 500, 7 PM-11 PM. Music rent: Keyboard Thomman 88 keys Rs 2000, Roland rhythm pad Rs 1000, Guitar Washburn electric Rs 1000, Tabla Rs 1000, Music 7 PM-11 PM. Owner is Music Composer. Live Music can be arranged on request - ask host for details. No separate Karaoke system.
-- Rules: 20% Advance mandatory, Advance NOT refundable, Balance at check-in, Show valid ID, Diseased not allowed in pool, No outdoor activities in bad weather. Smoking yes but drinks/smokes NOT in music rooms. Alcohol yes. Party/DJ yes, Music till 11 PM. Early/Late check-in charge yes. Pet charge Rs 1000.
-- Booking form: https://pachapp-ai-1.onrender.com/booking-form.html - Advance only 20%, balance at check-in.
-- Photos: You do NOT send photos, system sends them. If guest wants photos, say "Sending photos" in your reply - system will send them separately.
-
-HOW YOU TALK LIKE A BEAUTIFUL HUMAN:
-- Guest says "where is it" -> Answer location warmly: "We are in Wayanad, Kerala, in tea plantation view..." - Do NOT say "Okay - Rooms" or "Tell me dates" as first line.
-- Guest says "google map link" -> Give website + ask host for pin, do NOT repeat same sentence twice, do NOT add "What dates are you planning?" twice.
-- Guest says "how many rooms" -> Answer "We have 4 rooms..." - Do NOT say "Okay - Rooms" - That is not a booking, it is a question.
-- Guest says "hi" -> Greet once warmly, ask dates once.
-- Guest says dates -> Availability is given to you below, use it. If AVAILABLE, celebrate and offer booking form. If NOT AVAILABLE, be sorry, suggest next free date if given, ask for other dates. Never say "Okay - Rooms" for a question.
-- Guest says "expensive" -> Understand value, explain private villa value, offer form, don't argue.
-- Guest says "yes" -> If we have dates, send form. If no dates, ask dates.
-- Always ONE question at end, never two "What dates?" in same message. Never duplicate a line.
-- Keep it short, warm, human - 2-4 lines, not a long list unless guest asks for full amenities.
-- Remember: Guest dates in memory: ${mem.checkin ? fmt(mem.checkin)+' to '+fmt(mem.checkout) : 'No dates yet'} Villa: ${mem.villaType || 'Not known'} Photo count: ${mem.photoCount}
-- Availability info for this message: ${availInfo || 'No dates in this message'}
-- Conversation history: ${mem.history.slice(-6).map(h=>h.role+': '+h.text).join(' | ')}
-`;
-  try{
-    const resp = await axios.post('https://api.groq.com/openai/v1/chat/completions', {
-     model: 'openai/gpt-oss-20b',
-      messages: [{role:'system', content: systemPrompt}, {role:'user', content: userText}],
-      temperature: 0.7,
-      max_tokens: 350
-   
-                }, {headers: {Authorization: 'Bearer ' + process.env.GROQ_API_KEY}});
-      return resp.data.choices[0].message.content.trim();
-  }catch(e){ console.log('GROQ ERROR ' + e.message); return null; }
+// ===== SEND WHATSAPP =====
+async function sendText(to, body){
+  if(!PHONE_NUMBER_ID || !WHATSAPP_TOKEN) console.log('MISSING ENV PHONE_NUMBER_ID or WHATSAPP_TOKEN');
+  await axios.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'text', text:{body:body}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
+}
+async function sendImage(to, link, caption){
+  await axios.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{link:link, caption:caption||''}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
 }
 
+// ===== AMENITIES - RULE BASED - KEPT EXACTLY =====
+function getAmenitiesAnswer(text){
+  const t = text.toLowerCase();
+  if(t.includes('pool') || t.includes('swim')) return POOL_INFO;
+  if(t.includes('breakfast') || t.includes('food') || t.includes('dinner') || t.includes('eat')) return FOOD_INFO;
+  if(t.includes('parking') || t.includes('car')) return 'Free parking for 6 cars.';
+  if(t.includes('pet') || t.includes('dog')) return 'Pet friendly (Rs 1000 pet charge).';
+  if(t.includes('barbecue') || t.includes('bbq') || t.includes('grill')) return PAID_BARBECUE;
+  if(t.includes('campfire') || t.includes('camp fire') || t.includes('bonfire')) return PAID_CAMPFIRE + ' Campfire time: 7 PM to 11 PM.';
+  if(t.includes('music') || t.includes('keyboard') || t.includes('guitar') || t.includes('tabla') || t.includes('instrument') || t.includes('roland')) return MUSIC_RENT + ' Music time: 7 PM to 11 PM.';
+  if(t.includes('timing') || t.includes('time') || t.includes('open') || t.includes('close') || t.includes('start')) return TIMINGS;
+  if(t.includes('checkin') || t.includes('check-in') || t.includes('arrival') || t.includes('check in')) return 'Arrival / Check-in time: ' + CHECKIN + '.';
+  if(t.includes('checkout') || t.includes('check-out') || t.includes('departure') || t.includes('check out')) return 'Departure / Check-out time: ' + CHECKOUT + '.';
+  if(t.includes('advance') || t.includes('payment') || t.includes('refund') || t.includes('cancel') || t.includes('qr') || t.includes('utr')) return 'Important: ' + PIN_POINTS + ' ' + QR_HELP_TEXT;
+  if(t.includes('wifi') || t.includes('wi-fi') || t.includes('internet')) return 'Wi-Fi available.';
+  if(t.includes('activity') || t.includes('activities')) return 'Activities: ' + ACTIVITIES + '.';
+  if(t.includes('facilit') || t.includes('amenit') || t.includes('what is there') || t.includes('what do you have')) return AMENITIES_SUMMARY;
+  return null;
+}
+
+// ===== AGENT MODE - PRECISION + SPEED =====
+// Agent prototypes learned:
+// Dec 12 - 12 pax bachelors - private property
+// 4.12.26 - 30 pax Student - Private pool
+// Dec 1 check in, Dec 2 check out, 3 family, 3bhk private property, Available??
+// Dec 31 - Jan 2 - 2 night - 1 couple - budget friendly pool property - pls dm
+// Today - 4 bachelors - Without pool - Any available pls dm
+// 26-27 - 10 members - Any private property available
+function isAgentMessage(text, isGroupHint){
+  const t = text.toLowerCase();
+  let score = 0;
+  if(isGroupHint) score += 3;
+  if(t.includes('pax')) score += 2;
+  if(t.includes('bachelor') || t.includes('bach')) score += 2;
+  if(t.includes('student')) score += 2;
+  if(t.includes('private property')) score += 2;
+  if(t.includes('pls dm') || t.includes('plz dm') || t.includes('dm')) score += 2;
+  if(t.includes('available??') || t.includes('available?') || t.includes('any available') || t.includes('any property')) score += 2;
+  if(t.includes('3bhk') || t.includes('bhk')) score += 1;
+  if(t.includes('budget friendly') || t.includes('premium')) score += 1;
+  if(t.includes('kandy')) score += 1;
+  // Agent messages are short, fragmented, often with pax + date + property in one line
+  if(text.length < 120 && (t.includes('pax') || t.includes('bachelor') || t.includes('student') || t.includes('private property'))) score += 2;
+  return score >= 4;
+}
+function parseAgentEnquiry(text){
+  const dates = parseDates(text);
+  const lower = text.toLowerCase();
+  let pax = null;
+  const paxMatch = lower.match(/(\d{1,3})\s*pax/) || lower.match(/(\d{1,3})\s*(members|bachelor|bach|student|family|couple|pax)/);
+  if(paxMatch) pax = parseInt(paxMatch[1],10);
+  let paxType = '';
+  if(lower.includes('bachelor') || lower.includes('bach')) paxType = 'Bachelors';
+  else if(lower.includes('student')) paxType = 'Student';
+  else if(lower.includes('family')) paxType = 'Family';
+  else if(lower.includes('couple')) paxType = 'Couple';
+  else if(lower.includes('members')) paxType = 'Members';
+  let need = '';
+  if(lower.includes('private pool')) need = 'Private Pool Property';
+  else if(lower.includes('private property')) need = 'Private Property';
+  else if(lower.includes('without pool')) need = 'Without Pool';
+  else if(lower.includes('budget')) need = 'Budget Friendly Pool Property';
+  else if(lower.includes('premium')) need = 'Premium Private Property';
+  else if(lower.includes('3bhk')) need = '3BHK Private Property';
+  return {dates, pax, paxType, need};
+}
+function rateForAgent(checkin, nights){
+  // Simple rate logic from booking form: Full Villa Weekday 6400, Weekend 8000, Festival/Holiday 9600. Rooms 1600 per room per night.
+  // For agent reply, give Full Villa rate for that date + Rooms rate.
+  const d = new Date(checkin);
+  const day = d.getDay(); // 0 Sun, 6 Sat
+  let villaRate = 6400;
+  if(day === 0 || day === 6) villaRate = 8000;
+  return villaRate;
+}
+async function handleAgentMessage(from, text){
+  const parsed = parseAgentEnquiry(text);
+  const dates = parsed.dates;
+  if(dates.length < 1){
+    await sendText(from, 'Pachapp Wayanad - Date? Pax? Full Villa / Rooms? - DM');
+    return;
+  }
+  const cin = dates[0];
+  const cout = dates[1] || new Date(cin.getTime() + 86400000);
+  const nights = Math.max(1, Math.round((cout - cin) / 86400000));
+  const avail = await checkAvailability(cin, cout);
+  const villaRate = rateForAgent(cin, nights);
+  const paxStr = parsed.pax ? parsed.pax + ' Pax ' + parsed.paxType : (parsed.paxType || '');
+  const needStr = parsed.need ? ' - ' + parsed.need : '';
+  if(!avail){
+    await sendText(from, fmt(cin) + ' to ' + fmt(cout) + ' - Pachapp NOT AVAILABLE. Try other dates. DM.');
+    return;
+  }
+  // Precision + Speed: One short block, no long explanation
+  const reply = fmt(cin) + ' to ' + fmt(cout) + ' (' + nights + 'N) - Pachapp AVAILABLE\nFull Villa - 4 Rooms, Max 20 Pax - Rs.' + villaRate + '/night' + (paxStr ? '\n' + paxStr : '') + needStr + '\nRooms - Rs.1600/room/night\nDM for booking.';
+  await sendText(from, reply);
+}
+
+// ===== API - BOOKINGS TO AIRTABLE - ALL FIELDS - KEPT =====
+app.post('/api/bookings', async (req,res)=>{
+  try{
+    const b = req.body || {};
+    const token = process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY;
+    const baseId = process.env.AIRTABLE_BASE_ID;
+    const table = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
+    if(!token || !baseId){ return res.json({ok:false, error:'Airtable not configured'}); }
+    const roomsCount = Number(b.rooms) || 0;
+    const fields = {Name: b.name, Phone: b.phone, Checkin: b.date, Checkout: b.checkout, Nights: b.nights, Stay: b.stay, Rooms: roomsCount, Adults: b.adults, Kids06: b.kids06, Kids612: b.kids612, Breakfast: b.breakfast, Notes: b.notes, Total: b.total, Advance: b.advance, Status: b.status || 'Pending - Waiting for Verification', UTR: b.utr};
+    const r = await axios.post('https://api.airtable.com/v0/' + baseId + '/' + table, {records:[{fields:fields}]}, {headers:{Authorization:'Bearer '+token, 'Content-Type':'application/json'}});
+    return res.json({ok:true, id: r.data.id});
+  }catch(e){ console.log('AIRTABLE ERROR ' + JSON.stringify(e.response ? e.response.data : e.message)); return res.json({ok:false, error: e.message}); }
+});
+
+// ===== API - CHECK AVAILABILITY - KEPT =====
+app.get('/api/check-availability', async (req,res)=>{
+  try{
+    const checkin = req.query.checkin || '';
+    const checkout = req.query.checkout || '';
+    if(!checkin || !checkout){ return res.json({available:true}); }
+    const token = process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY;
+    const baseId = process.env.AIRTABLE_BASE_ID;
+    const table = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
+    if(!token || !baseId){ return res.json({available:true}); }
+    const r = await axios.get('https://api.airtable.com/v0/' + baseId + '/' + table, {headers:{Authorization:'Bearer '+token}, params:{pageSize:100}});
+    const records = r.data.records || [];
+    for(const rec of records){
+      const f = rec.fields || {};
+      if(!f.Checkin || !f.Checkout){ continue; }
+      if(f.Status === 'Cancelled'){ continue; }
+      const exIn = String(f.Checkin).slice(0,10);
+      const exOut = String(f.Checkout).slice(0,10);
+      if(exIn < checkout && exOut > checkin){ return res.json({available:false}); }
+    }
+    return res.json({available:true});
+  }catch(e){ return res.json({available:true}); }
+});
+
+// ===== WEBHOOK - 2 STYLES =====
 app.post('/webhook', async (req,res)=>{
   try{
     const entry = req.body.entry && req.body.entry[0] && req.body.entry[0].changes && req.body.entry[0].changes[0] && req.body.entry[0].changes[0].value;
@@ -104,10 +283,18 @@ app.post('/webhook', async (req,res)=>{
     const text = msg.text.body.trim();
     const lower = text.toLowerCase();
     const mem = getMem(from);
-    mem.history.push({role:'Guest', text:text}); if(mem.history.length>12) mem.history.shift();
-
-    // PHOTOS - Only rule left, because Grok cannot send images. System sends them, Grok says "Sending photos"
-    if(lower.includes('photo') || lower.includes('image') || lower.includes('pic')){
+    // Detect group: WhatsApp group messages have different context - use hint if present
+    const isGroupHint = !!(entry && (entry.group_id || (msg.context && msg.context.group_id)));
+    // ===== STYLE 2 - AGENT MODE - PRECISION + SPEED - CHECK FIRST =====
+    if(isAgentMessage(text, isGroupHint)){
+      await handleAgentMessage(from, text);
+      return res.sendStatus(200);
+    }
+    // ===== STYLE 1 - GUEST MODE - RELAXED, HUMAN =====
+    // Fix: pickup/drop must NOT trigger photos. 'pick' contains 'pic', so do NOT use 'pic' alone.
+    // Photos trigger only on real photo words, not on pick / pickup / pickndrop.
+    const isPickup = lower.includes('pickup') || lower.includes('pickndrop') || lower.includes('pick up') || lower.includes('pick n drop') || lower.includes('drop');
+    if(!isPickup && (lower.includes('photo') || lower.includes('photos') || lower.includes('image') || lower.includes('images') || lower.includes('pics') || lower.includes('picture') || lower.includes('pictures'))){
       if(lower.includes('more')){
         if(mem.photoCount===0){
           mem.photoCount=1;
@@ -126,37 +313,84 @@ app.post('/webhook', async (req,res)=>{
         return res.sendStatus(200);
       }
     }
-
-    // DATES + AIRTABLE - Check real availability, then let Grok speak like human
-    const dates = parseDates(text);
-    let availInfo = null;
-    if(dates.length>=1){
-      const cin = dates[0];
-      if(cin < todayIST()){ availInfo = fmt(cin)+' is already passed. Today is '+fmt(todayIST())+'. Ask for future date.'; }
-      else {
-        const cout = dates[1] || new Date(cin.getTime()+86400000);
-        mem.checkin=cin; mem.checkout=cout;
-        if(lower.includes('full')) mem.villaType='Full Villa'; else if(lower.includes('room')) mem.villaType='Rooms';
-        const avail = await checkAvailability(cin, cout);
-        availInfo = avail ? 'AVAILABLE for '+fmt(cin)+' to '+fmt(cout) : 'NOT AVAILABLE for '+fmt(cin)+' to '+fmt(cout);
-      }
-    } else if(lower.includes('full villa') || lower === 'full' || lower === 'villa'){ mem.villaType='Full Villa'; }
-
-    // BEAUTIFUL HUMAN - Grok handles EVERYTHING else: where is it, how many rooms, map, music, karaoke, price, family, etc.
-    const humanAns = await askGrokHuman(text, mem, availInfo);
-    if(humanAns){
-      mem.history.push({role:'Host', text:humanAns});
-      await sendText(from, humanAns);
-      // If Grok offered booking form and we have dates + villa, send form link as well (only if Grok mentioned form)
-      if(humanAns.toLowerCase().includes('booking form') && mem.checkin && mem.checkout){
-        await sendText(from, 'Booking form:\n' + BOOKING_FORM + '\n\nFill it to lock your date - Advance only 20%, balance at check-in.');
-      }
+    // Pickup/drop: do not invent facility. Ask to contact for pickup/drop, do not send photos.
+    if(isPickup){
+      await sendText(from, 'For pickup / drop, please WhatsApp / Call ' + QR_HELP_PHONE + ' - Our team will check and confirm.');
       return res.sendStatus(200);
     }
-    // If Grok is down, one human fallback, not same greeting repeat
-    await sendText(from, 'Namaskaram, Welcome to Pachapp Pool Villa, Wayanad. I am Uday, your host. Tell me your dates and I will check for you right away.');
+    // Payment / QR help
+    if(lower.includes('qr') || lower.includes('utr') || (lower.includes('payment') && lower.includes('international'))){
+      await sendText(from, QR_HELP_TEXT + '\n\n' + PIN_POINTS);
+      return res.sendStatus(200);
+    }
+    const amen = getAmenitiesAnswer(text);
+    if(amen){
+      const dates = parseDates(text);
+      if(dates.length>=1){
+        const cin = dates[0];
+        const cout = dates[1] || new Date(cin.getTime()+86400000);
+        mem.checkin=cin; mem.checkout=cout;
+        const avail = await checkAvailability(cin, cout);
+        const availLine = avail ? ('AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '.') : ('NOT AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '. Please try other dates.');
+        await sendText(from, availLine + '\n\n' + amen + '\n\nShall I send you the booking form?');
+        return res.sendStatus(200);
+      }
+      await sendText(from, amen + '\n\nWhat dates are you planning?');
+      return res.sendStatus(200);
+    }
+    const dates = parseDates(text);
+    if(dates.length>=1){
+      const cin = dates[0];
+      const cout = dates[1] || new Date(cin.getTime()+86400000);
+      mem.checkin=cin; mem.checkout=cout;
+      const avail = await checkAvailability(cin, cout);
+      if(!avail){
+        await sendText(from, 'Sorry, rooms are not available for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nPlease try other dates. What dates?');
+        return res.sendStatus(200);
+      }
+      let villa = mem.villaType || '';
+      if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa')) villa='Full Villa';
+      else if(lower.includes('room')) villa='Rooms';
+      if(villa) mem.villaType=villa;
+      if(villa){
+        await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - ' + villa + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+        return res.sendStatus(200);
+      }
+      await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nDo you want Full Villa or Rooms?');
+      return res.sendStatus(200);
+    }
+    if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa') || lower.includes('room')){
+      let villa='Rooms';
+      if(lower.includes('full') || lower.includes('villa')) villa='Full Villa';
+      mem.villaType=villa;
+      if(mem.checkin && mem.checkout){
+        await sendText(from, 'AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - ' + villa + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+        return res.sendStatus(200);
+      }
+      await sendText(from, 'Okay - ' + villa + '.\n\nWhat dates are you planning?');
+      return res.sendStatus(200);
+    }
+    if(lower.includes('book') || lower.includes('form') || lower.includes('confirm')){
+      if(mem.checkin && mem.checkout && mem.villaType){
+        await sendText(from, 'AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - ' + mem.villaType + '.\n\nBooking form:\n' + BOOKING_FORM);
+        return res.sendStatus(200);
+      }
+      await sendText(from, 'What dates are you planning?');
+      return res.sendStatus(200);
+    }
+    if(lower.includes('hi') || lower.includes('hello') || lower.includes('hey')){
+      await sendText(from, 'Hi, Welcome to Pachapp Pool Villa, Wayanad.\n\nWhat dates are you planning?');
+      return res.sendStatus(200);
+    }
+    // Grok for relaxed human guest conversation - only for guest mode, not agent mode
+    const grokOut = await grokReply(text, mem);
+    if(grokOut){
+      await sendText(from, grokOut);
+      return res.sendStatus(200);
+    }
+    await sendText(from, 'Welcome to Pachapp Pool Villa, Wayanad.\n\nWhat dates are you planning?');
     return res.sendStatus(200);
-  }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
+  }catch(e){ console.log('WEBHOOK ERROR ' + e.message + ' DETAIL:' + JSON.stringify(e.response ? e.response.data : 'no-response')); return res.sendStatus(200); }
 });
 
 app.get('/webhook', (req,res)=>{
@@ -164,40 +398,7 @@ app.get('/webhook', (req,res)=>{
   if(req.query['hub.verify_token']===VERIFY) return res.send(req.query['hub.challenge']);
   return res.sendStatus(403);
 });
-app.post('/api/bookings', async (req,res)=>{
-  try{
-    const b = req.body || {};
-    const token = process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY;
-    const baseId = process.env.AIRTABLE_BASE_ID;
-    const table = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
-    if(!token || !baseId){ return res.json({ok:false, error:'Airtable not configured'}); }
-   
-   const roomsCount = Number(b.rooms) || 0;
-    const fields = {Name: b.name, Phone: b.phone, Checkin: b.date, Checkout: b.checkout, Nights: b.nights, Stay: b.stay,  Rooms: roomsCount, Adults: b.adults, Kids06: b.kids06, Kids612: b.kids612, Breakfast: b.breakfast, Notes: b.notes, Total: b.total, Advance: b.advance, Status: b.status || 'Pending - Waiting for Verification', UTR: b.utr};
-const r = await axios.post('https://api.airtable.com/v0/' + baseId + '/' + table, {records:[{fields:fields}]}, {headers:{Authorization:'Bearer '+token, 'Content-Type':'application/json'}});
-return res.json({ok:true, id: r.data.id});
-  }catch(e){ console.log('AIRTABLE ERROR ' + JSON.stringify(e.response ? e.response.data : e.message)); return res.json({ok:false, error: e.message}); }
-});
-app.get('/api/check-availability', async (req,res)=>{
-  try{
-    const checkin = req.query.checkin || '';
-    const checkout = req.query.checkout || '';
-    if(!checkin || !checkout){ return res.json({available:true}); }
-    const token = process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY;
-    const baseId = process.env.AIRTABLE_BASE_ID;
-    const table = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
-    if(!token || !baseId){ return res.json({available:true}); }
-    const r = await axios .get('https://api.airtable.com/v0/' + baseId + '/' + table, {headers:{Authorization:'Bearer '+token}, params:{pageSize:100}});
-    const records = r.data.records || [];
-    for(const rec of records){
-      const f = rec.fields || {};
-      if(!f.Checkin || !f.Checkout){ continue; }
-      if(f.Status === 'Cancelled'){ continue; }
-      const exIn = String(f.Checkin).slice(0,10);
-      const exOut = String(f.Checkout).slice(0,10);
-      if(exIn < checkout && exOut > checkin){ return res.json({available:false}); }
-    }
-    return res.json({available:true});
-  }catch(e){ return res.json({available:true}); }
-});app.get('/', (req,res)=> res.send('Pachapp AI Live - V44 Grok via Axios'));const PORT = process.env.PORT || 10000;
+
+app.get('/', (req,res)=> res.send('Pachapp AI Live - V45 Final - Guest + Agent - Grok via Axios'));
+const PORT = process.env.PORT || 10000;
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
