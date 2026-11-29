@@ -111,7 +111,9 @@ function toISO(d){ return d.toISOString().slice(0,10); }
 // ===== AIRTABLE - CHECK AVAILABILITY (for bot + form) =====
 async function checkAvailability(checkin, checkout){
   try{
-    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + AIRTABLE_TABLE_ID;
+    // FIX: Use Table NAME 'Bookings' like /api/bookings does, not TABLE_ID. TABLE_ID can be wrong and return empty -> always AVAILABLE.
+    const tableForCheck = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + tableForCheck;
     const res = await axios.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:{pageSize:100}});
     const records = res.data.records || [];
     for(const r of records){
@@ -287,6 +289,13 @@ app.post('/webhook', async (req,res)=>{
     const mem = getMem(from);
     // Detect group: WhatsApp group messages have different context - use hint if present
     const isGroupHint = !!(entry && (entry.group_id || (msg.context && msg.context.group_id)));
+    // ===== FIX - Do NOT reply to other resort ads in group =====
+    // Example: "WAYANAD BROOK VALLEY RESORT, TODAY 9 ROOMS AVAILABLE + Instagram link" - This is NOT enquiry for Pachapp, it is other resort ad. Stay silent.
+    const lowerCheck = text.toLowerCase();
+    const isOtherResortAd = lowerCheck.includes('brook valley') || lowerCheck.includes('instagram.com') || lowerCheck.includes('igsh=') || (lowerCheck.includes('resort') && lowerCheck.includes('available') && !lowerCheck.includes('any available') && !lowerCheck.includes('available??') && !lowerCheck.includes('pls dm') && !lowerCheck.includes('pax'));
+    if(isOtherResortAd){
+      return res.sendStatus(200);
+    }
     // ===== STYLE 2 - AGENT MODE - PRECISION + SPEED - CHECK FIRST =====
     if(isAgentMessage(text, isGroupHint)){
       await handleAgentMessage(from, text);
