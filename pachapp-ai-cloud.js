@@ -260,4 +260,38 @@ app.get('/webhook', (req,res)=>{
 });
 app.get('/', (req,res)=> res.send('Pachapp AI Live - V45 Compact - Guest + Agent'));
 const PORT = process.env.PORT || 10000;
+// FIXED parseDates - overrides old one - handles 28-30 Dec, Dec 28-30
+function parseDates(text){
+  const lower = text.toLowerCase();
+  const today = new Date(); today.setHours(0,0,0,0);
+  const tomorrow = new Date(today.getTime()+86400000);
+  if(lower.includes('today') && lower.includes('tomorrow')) return [today, tomorrow];
+  if(lower.includes('today') && (lower.includes('@all') || lower.includes('vythiri') || lower.includes('wayanad'))) return [today, tomorrow];
+  if(lower.includes('tomorrow') && !lower.includes('today')) return [tomorrow, new Date(tomorrow.getTime()+86400000)];
+  const months = {jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3, may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7, sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11};
+  const mk = (y,mo,d)=>{ let dt=new Date(y,mo,d); if(dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1); return dt; };
+  const y = new Date().getFullYear();
+  let m = lower.match(/(jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)\s*(\d{1,2})\s*(?:to|-|–)\s*(?:(jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)\s*)?(\d{1,2})/);
+  if(m){ const mo1=months[m[1].slice(0,3)]!==undefined?months[m[1].slice(0,3)]:months[m[1]]; const d1=parseInt(m[2],10); const mo2=m[3]?(months[m[3].slice(0,3)]!==undefined?months[m[3].slice(0,3)]:months[m[3]]):mo1; const d2=parseInt(m[4],10); return [mk(y,mo1,d1), mk(y,mo2,d2)]; }
+  m = lower.match(/(\d{1,2})\s*(?:to|-|–)\s*(\d{1,2})\s*(jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)/);
+  if(m){ const mo=months[m[3].slice(0,3)]!==undefined?months[m[3].slice(0,3)]:months[m[3]]; return [mk(y,mo,parseInt(m[1],10)), mk(y,mo,parseInt(m[2],10))]; }
+  m = lower.match(/(\d{1,2})\s*(jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)\s*(?:to|-|–)\s*(\d{1,2})\s*(jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)/);
+  if(m){ const mo1=months[m[2].slice(0,3)]!==undefined?months[m[2].slice(0,3)]:months[m[2]]; const mo2=months[m[4].slice(0,3)]!==undefined?months[m[4].slice(0,3)]:months[m[4]]; return [mk(y,mo1,parseInt(m[1],10)), mk(y,mo2,parseInt(m[3],10))]; }
+  const dates = [];
+  const re1 = /(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})/g; let mm;
+  while((mm=re1.exec(lower))!==null){
+    let d=parseInt(mm[1],10), mo=parseInt(mm[2],10)-1;
+    if(mo>=0 && mo<12 && d>=1 && d<=31){ let dt=new Date(y,mo,d); if(dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1); dates.push(dt); }
+  }
+  const parts = lower.replace(/,/g,' ').split(/\s+/);
+  for(let i=0;i<parts.length;i++){
+    if(months[parts[i]]!==undefined){
+      let mo=months[parts[i]]; let d=null;
+      if(i>0 && /^\d{1,2}$/.test(parts[i-1])) d=parseInt(parts[i-1],10);
+      else if(i+1<parts.length && /^\d{1,2}$/.test(parts[i+1])) d=parseInt(parts[i+1],10);
+      if(d){ let dt=new Date(y,mo,d); if(dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1); if(!dates.find(x=>x.getTime()===dt.getTime())) dates.push(dt); }
+    }
+  }
+  return dates.sort((a,b)=>a-b);
+}
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
