@@ -211,6 +211,8 @@ function rateForAgent(checkin, nights){
   if(day === 0 || day === 6) villaRate = 8000;
   return villaRate;
 }
+// CORRECTION 3 - Every enquiry from group must be answered PRIVATELY, not in group. Group reply = disturbance.
+// WhatsApp: 'from' is agent's personal number. We always send to 'from' (private DM), never to group ID.
 async function handleAgentMessage(from, text){
   const parsed = parseAgentEnquiry(text);
   const dates = parsed.dates;
@@ -225,12 +227,12 @@ async function handleAgentMessage(from, text){
   const villaRate = rateForAgent(cin, nights);
   const paxStr = parsed.pax ? parsed.pax + ' Pax ' + parsed.paxType : (parsed.paxType || '');
   const needStr = parsed.need ? ' - ' + parsed.need : '';
+  // CORRECTION 1 - If NO vacancy, DO NOT respond to agents from group. Stay silent.
   if(!avail){
-    await sendText(from, fmt(cin) + ' to ' + fmt(cout) + ' - Pachapp NOT AVAILABLE. Try other dates. DM.');
     return;
   }
-  // Precision + Speed: One short block, no long explanation
-  const reply = fmt(cin) + ' to ' + fmt(cout) + ' (' + nights + 'N) - Pachapp AVAILABLE\nFull Villa - 4 Rooms, Max 20 Pax - Rs.' + villaRate + '/night' + (paxStr ? '\n' + paxStr : '') + needStr + '\nRooms - Rs.1600/room/night\nDM for booking.';
+  // CORRECTION 2 - Agent answer format: "4 bedroom private pool property available per head 800 with breakfast" - Precise + Fast, no extra talk
+  const reply = '4 bedroom private pool property available per head 800 with breakfast - ' + fmt(cin) + ' to ' + fmt(cout) + (paxStr ? ' - ' + paxStr : '') + ' - DM';
   await sendText(from, reply);
 }
 
