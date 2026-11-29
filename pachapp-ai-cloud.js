@@ -111,7 +111,6 @@ function toISO(d){ return d.toISOString().slice(0,10); }
 // ===== AIRTABLE - CHECK AVAILABILITY (for bot + form) =====
 async function checkAvailability(checkin, checkout){
   try{
-    // FIX: Use Table NAME 'Bookings' like /api/bookings does, not TABLE_ID. TABLE_ID can be wrong and return empty -> always AVAILABLE.
     const tableForCheck = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
     const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + tableForCheck;
     const res = await axios.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:{pageSize:100}});
@@ -213,9 +212,8 @@ function rateForAgent(checkin, nights){
   if(day === 0 || day === 6) villaRate = 8000;
   return villaRate;
 }
-// CORRECTION 3 - Every enquiry from group must be answered PRIVATELY, not in group. Group reply = disturbance.
-// WhatsApp: 'from' is agent's personal number. We always send to 'from' (private DM), never to group ID.
-async function handleAgentMessage(from, text){
+// RULE: Group enquiry -> If NO vacancy, SILENT. If vacancy, reply availability. Direct (free) enquiry -> Always reply human way, even if NO vacancy, ask other day.
+async function handleAgentMessage(from, text, isGroup){
   const parsed = parseAgentEnquiry(text);
   const dates = parsed.dates;
   if(dates.length < 1){
@@ -226,14 +224,18 @@ async function handleAgentMessage(from, text){
   const cout = dates[1] || new Date(cin.getTime() + 86400000);
   const nights = Math.max(1, Math.round((cout - cin) / 86400000));
   const avail = await checkAvailability(cin, cout);
-  const villaRate = rateForAgent(cin, nights);
   const paxStr = parsed.pax ? parsed.pax + ' Pax ' + parsed.paxType : (parsed.paxType || '');
-  const needStr = parsed.need ? ' - ' + parsed.need : '';
-  // CORRECTION 1 - If NO vacancy, DO NOT respond to agents from group. Stay silent.
+  // CORRECTION 1 - Group: If NO vacancy, SILENT. Direct: If NO vacancy, reply human way + ask other day.
   if(!avail){
-    return;
+    if(isGroup){
+      return;
+    } else {
+      await sendText(from, 'Sorry, no room for ' + fmt(cin) + ' to ' + fmt(cout) + '. Which other day do you want?');
+      return;
+    }
   }
-  // CORRECTION 2 - Agent answer format: "4 bedroom private pool property available per head 800 with breakfast" - Precise + Fast, no extra talk
+  // CORRECTION 2 - Format: "4 bedroom private pool property available per head 800 with breakfast" - Precise + Fast
+  // CORRECTION 3 - Private DM only: send to 'from' (agent personal number), never to group ID.
   const reply = '4 bedroom private pool property available per head 800 with breakfast - ' + fmt(cin) + ' to ' + fmt(cout) + (paxStr ? ' - ' + paxStr : '') + ' - DM';
   await sendText(from, reply);
 }
@@ -289,16 +291,14 @@ app.post('/webhook', async (req,res)=>{
     const mem = getMem(from);
     // Detect group: WhatsApp group messages have different context - use hint if present
     const isGroupHint = !!(entry && (entry.group_id || (msg.context && msg.context.group_id)));
-    // ===== FIX - Do NOT reply to other resort ads in group =====
-    // Example: "WAYANAD BROOK VALLEY RESORT, TODAY 9 ROOMS AVAILABLE + Instagram link" - This is NOT enquiry for Pachapp, it is other resort ad. Stay silent.
-    const lowerCheck = text.toLowerCase();
-    const isOtherResortAd = lowerCheck.includes('brook valley') || lowerCheck.includes('instagram.com') || lowerCheck.includes('igsh=') || (lowerCheck.includes('resort') && lowerCheck.includes('available') && !lowerCheck.includes('any available') && !lowerCheck.includes('available??') && !lowerCheck.includes('pls dm') && !lowerCheck.includes('pax'));
-    if(isOtherResortAd){
-      return res.sendStatus(200);
-    }
+    // FIX - Do NOT reply to other resort ads. Precise: Only block if NOT real enquiry.
+    const lc2 = text.toLowerCase();
+    const isRealEnq = lc2.includes('pax') || lc2.includes('bachelor') || lc2.includes('bach') || lc2.includes('student') || lc2.includes('private property') || lc2.includes('pls dm') || lc2.includes('plz dm') || lc2.includes('available??') || lc2.includes('any private') || lc2.includes('any property');
+    const isOtherAd = !isRealEnq && (lc2.includes('brook valley') || lc2.includes('instagram.com') || lc2.includes('igsh='));
+    if(isOtherAd){ return res.sendStatus(200); }
     // ===== STYLE 2 - AGENT MODE - PRECISION + SPEED - CHECK FIRST =====
     if(isAgentMessage(text, isGroupHint)){
-      await handleAgentMessage(from, text);
+      await handleAgentMessage(from, text, isGroupHint);
       return res.sendStatus(200);
     }
     // ===== STYLE 1 - GUEST MODE - RELAXED, HUMAN =====
