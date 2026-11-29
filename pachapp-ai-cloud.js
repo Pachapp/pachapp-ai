@@ -209,7 +209,7 @@ app.post('/webhook', async (req,res)=>{
     if(lower.includes('who are you') || lower.includes('your name') || lower.includes('whats your name') || lower.includes("what's your name") || lower.includes('who is this') || lower.includes('who am i talking') || lower.includes('who is speaking') || lower.includes('may i know your name') || lower.includes('your good name') || lower.includes('are you hearty') || lower.includes('is this hearty') || lower.includes('you are ai') || lower.includes('you are a bot') || lower.includes('you are a robot') || lower.includes('i think you are') || lower.includes('i doubt') || lower.includes('are you real') || (lower.includes('are you') && (lower.includes('bot') || lower.includes('ai') || lower.includes('robot') || lower.includes('human') || lower.includes('real') || lower.includes('artificial') || lower.includes('machine') || lower.includes('assistant')))){
       await sendText(from, 'I am Hearty, Pachapp\'s AI Assist !!!');
       return res.sendStatus(200);
-    }(lower.includes('who are you') || lower.includes('your name') || lower.includes('what is your name') || lower.includes('who is this') || lower.includes('are you ai') || lower.includes('are you robot') || lower.includes('are you human') || lower.includes('who made you') || lower.includes('what are you')){
+        if(lower.includes('who are you') || lower.includes('your name') || lower.includes('what is your name') || lower.includes('who is this') || lower.includes('are you ai') || lower.includes('are you robot') || lower.includes('are you human') || lower.includes('who made you') || lower.includes('what are you')){
       await sendText(from, ' I am Hearty, Pachapp\'s Ai Assist !!!');
       return res.sendStatus(200);
     }
