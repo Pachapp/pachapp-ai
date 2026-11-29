@@ -6,7 +6,7 @@ app.use(express.static(__dirname));
 
 // ===== ENV =====
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
-const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_ID;
+const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID;
 const AIRTABLE_TOKEN = process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY;
 const AIRTABLE_BASE_ID = process.env.AIRTABLE_BASE_ID || 'appQrwByIT5af54K3';
 const AIRTABLE_TABLE = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
@@ -80,15 +80,6 @@ function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0}; return 
 // ===== DATES =====
 function parseDates(text){
   const lower = text.toLowerCase();
-  // NEW: today / tomorrow - Agent style: "Today check in, tomorrow check out", "@all today vythiri", "Tomorrow 1 couple"
-  const today = new Date(); today.setHours(0,0,0,0);
-  const tomorrow = new Date(today.getTime()+86400000);
-  if(lower.includes('today') && lower.includes('tomorrow')){ return [today, tomorrow]; }
-  if(lower.includes('today') && !lower.includes('tomorrow')){
-    // "today vythiri" = today to tomorrow
-    if(lower.includes('@all') || lower.includes('vythiri') || lower.includes('wayanad')){ return [today, tomorrow]; }
-  }
-  if(lower.includes('tomorrow') && !lower.includes('today')){ return [tomorrow, new Date(tomorrow.getTime()+86400000)]; }
   const months = {jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3, may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7, sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11};
   const dates = [];
   const re1 = /(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})/g;
@@ -120,8 +111,7 @@ function toISO(d){ return d.toISOString().slice(0,10); }
 // ===== AIRTABLE - CHECK AVAILABILITY (for bot + form) =====
 async function checkAvailability(checkin, checkout){
   try{
-    const tableForCheck = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
-    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + tableForCheck;
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + AIRTABLE_TABLE_ID;
     const res = await axios.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:{pageSize:100}});
     const records = res.data.records || [];
     for(const r of records){
@@ -187,39 +177,6 @@ function isAgentMessage(text, isGroupHint){
   if(t.includes('3bhk') || t.includes('bhk')) score += 1;
   if(t.includes('budget friendly') || t.includes('premium')) score += 1;
   if(t.includes('kandy')) score += 1;
-  // NEW AGENT STYLE - WELLBEE TRAVELS: CHECK IN / CHECK OUT / NO OF ADULTS / KIDS / FAMILY / AVAILABILITY PLEASE DM
-  if(t.includes('check in') && t.includes('check out')) score += 3;
-  if(t.includes('no of adults') || t.includes('no. of adults') || t.includes('adults')) score += 2;
-  if(t.includes('kids')) score += 1;
-  if(t.includes('family')) score += 1;
-  if(t.includes('availability') && t.includes('dm')) score += 3;
-  if(t.includes('looking location') || t.includes('location wayanad')) score += 1;
-  if(t.includes('wellbee') || t.includes('travels')) score += 1;
-  // NEW - Reshmai style: Dec 28 Adult 7 Kuds 2 Any private pool property pls dm
-  if(t.includes('adult')) score += 2;
-  if(t.includes('kuds') || t.includes('kids') || t.includes('kid')) score += 1;
-  if(t.includes('private pool')) score += 2;
-  if(t.includes('any private')) score += 2;
-  if(t.includes('pls dm') && t.includes('private')) score += 2;
-  // NEW 10 SAMPLES - Learn all possibilities
-  if(t.includes('checkin') || t.includes('check-in') || t.includes('check in')) score += 1;
-  if(t.includes('checkout') || t.includes('check-out') || t.includes('check out')) score += 1;
-  if(t.includes('availability enquiry')) score += 3;
-  if(t.includes('total number of guests')) score += 2;
-  if(t.includes('number of rooms') || t.includes('rooms required')) score += 1;
-  if(t.includes('preferred destinations') || t.includes('resort-booking')) score += 1;
-  if(t.includes('b2c') || t.includes('b2b')) score += 1;
-  if(t.includes('full property')) score += 2;
-  if(t.includes('any availability')) score += 2;
-  if(t.includes('available?')) score += 2;
-  if(t.includes('please dm') || t.includes('please dm')) score += 2;
-  if(t.includes('couple')) score += 2;
-  if(t.includes('@all')) score += 2;
-  if(t.includes('today') && t.includes('vythiri')) score += 2;
-  if(t.includes('tomorrow') && t.includes('couple')) score += 1;
-  if(t.includes('pool villa')) score += 2;
-  if(t.includes('greetings from')) score += 1;
-  if(t.includes('mixed')) score += 1;
   // Agent messages are short, fragmented, often with pax + date + property in one line
   if(text.length < 120 && (t.includes('pax') || t.includes('bachelor') || t.includes('student') || t.includes('private property'))) score += 2;
   return score >= 4;
@@ -228,17 +185,6 @@ function parseAgentEnquiry(text){
   const dates = parseDates(text);
   const lower = text.toLowerCase();
   let pax = null;
-  // NEW: NO OF ADULTS 33 + KIDS 8 = Total Pax
-  const adultsMatch = lower.match(/adult[s]?\s*(\d{1,3})/) || lower.match(/no of adults\s*(\d{1,3})/);
-  const kidsMatch = lower.match(/kuds\s*(\d{1,3})/) || lower.match(/kids?\s*(\d{1,3})/) || lower.match(/kid\s*(\d{1,3})/);
-  if(adultsMatch){
-    pax = parseInt(adultsMatch[1],10);
-    if(kidsMatch) pax += parseInt(kidsMatch[1],10);
-  }
-  const totalGuestsMatch = lower.match(/total number of guests\s*[:]?\s*(\d{1,3})/);
-  if(totalGuestsMatch && !pax){ pax = parseInt(totalGuestsMatch[1],10); }
-  const couplesMatch = lower.match(/couples?\s*[-:]?\s*(\d{1,3})/) || lower.match(/(\d{1,3})\s*couples?/);
-  if(couplesMatch && !pax){ pax = parseInt(couplesMatch[1],10)*2; }
   const paxMatch = lower.match(/(\d{1,3})\s*pax/) || lower.match(/(\d{1,3})\s*(members|bachelor|bach|student|family|couple|pax)/);
   if(paxMatch) pax = parseInt(paxMatch[1],10);
   let paxType = '';
@@ -265,8 +211,7 @@ function rateForAgent(checkin, nights){
   if(day === 0 || day === 6) villaRate = 8000;
   return villaRate;
 }
-// RULE: Group enquiry -> If NO vacancy, SILENT. If vacancy, reply availability. Direct (free) enquiry -> Always reply human way, even if NO vacancy, ask other day.
-async function handleAgentMessage(from, text, isGroup){
+async function handleAgentMessage(from, text){
   const parsed = parseAgentEnquiry(text);
   const dates = parsed.dates;
   if(dates.length < 1){
@@ -277,20 +222,15 @@ async function handleAgentMessage(from, text, isGroup){
   const cout = dates[1] || new Date(cin.getTime() + 86400000);
   const nights = Math.max(1, Math.round((cout - cin) / 86400000));
   const avail = await checkAvailability(cin, cout);
+  const villaRate = rateForAgent(cin, nights);
   const paxStr = parsed.pax ? parsed.pax + ' Pax ' + parsed.paxType : (parsed.paxType || '');
-  // CORRECTION 1 - Group: If NO vacancy, SILENT. Direct: If NO vacancy, reply human way + ask other day.
+  const needStr = parsed.need ? ' - ' + parsed.need : '';
   if(!avail){
-    if(isGroup){
-      return;
-    } else {
-      await sendText(from, 'Sorry, no room for ' + fmt(cin) + ' to ' + fmt(cout) + '. Which other day do you want?');
-      return;
-    }
+    await sendText(from, fmt(cin) + ' to ' + fmt(cout) + ' - Pachapp NOT AVAILABLE. Try other dates. DM.');
+    return;
   }
-  // CORRECTION 2 - Format: "4 bedroom private pool property available per head 800 with breakfast" - Precise + Fast
-  // CORRECTION 3 - Private DM only: send to 'from' (agent personal number), never to group ID.
-  // NEW FORMAT from user: DM - CHECK IN ... CHECK OUT ... 4 bedroom ... Shall I send you the booking form?
-  const reply = 'DM - CHECK IN ' + fmt(cin) + '\nCHECK OUT ' + fmt(cout) + '\n4 bedroom private pool property available per head 800 with breakfast - ' + (paxStr ? paxStr + ' - ' : '') + '\nShall I send you the booking form?';
+  // Precision + Speed: One short block, no long explanation
+  const reply = fmt(cin) + ' to ' + fmt(cout) + ' (' + nights + 'N) - Pachapp AVAILABLE\nFull Villa - 4 Rooms, Max 20 Pax - Rs.' + villaRate + '/night' + (paxStr ? '\n' + paxStr : '') + needStr + '\nRooms - Rs.1600/room/night\nDM for booking.';
   await sendText(from, reply);
 }
 
@@ -345,14 +285,9 @@ app.post('/webhook', async (req,res)=>{
     const mem = getMem(from);
     // Detect group: WhatsApp group messages have different context - use hint if present
     const isGroupHint = !!(entry && (entry.group_id || (msg.context && msg.context.group_id)));
-    // FIX - Do NOT reply to other resort ads. Precise: Only block if NOT real enquiry.
-    const lc2 = text.toLowerCase();
-    const isRealEnq = lc2.includes('pax') || lc2.includes('bachelor') || lc2.includes('bach') || lc2.includes('student') || lc2.includes('private property') || lc2.includes('pls dm') || lc2.includes('plz dm') || lc2.includes('available??') || lc2.includes('any private') || lc2.includes('any property');
-    const isOtherAd = !isRealEnq && (lc2.includes('brook valley') || lc2.includes('instagram.com') || lc2.includes('igsh='));
-    if(isOtherAd){ return res.sendStatus(200); }
     // ===== STYLE 2 - AGENT MODE - PRECISION + SPEED - CHECK FIRST =====
     if(isAgentMessage(text, isGroupHint)){
-      await handleAgentMessage(from, text, isGroupHint);
+      await handleAgentMessage(from, text);
       return res.sendStatus(200);
     }
     // ===== STYLE 1 - GUEST MODE - RELAXED, HUMAN =====
