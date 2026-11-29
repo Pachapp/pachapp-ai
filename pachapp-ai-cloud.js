@@ -294,4 +294,19 @@ function parseDates(text){
   }
   return dates.sort((a,b)=>a-b);
 }
+// AGENT RULE: Pax < 8 = silent, no reply
+async function handleAgentMessage(from, text, isGroup){
+  const parsed = parseAgentEnquiry(text); const dates = parsed.dates;
+  if(parsed.pax !== null && parsed.pax < 8) return;
+  if(dates.length < 1){ await sendText(from, 'Pachapp Wayanad - Date? Pax? Full Villa / Rooms? - DM'); return; }
+  const cin = dates[0]; const cout = dates[1] || new Date(cin.getTime() + 86400000);
+  const avail = await checkAvailability(cin, cout);
+  const paxStr = parsed.pax ? parsed.pax + ' Pax ' + parsed.paxType : (parsed.paxType || '');
+  if(!avail){
+    if(isGroup) return;
+    await sendText(from, 'Sorry, no room for ' + fmt(cin) + ' to ' + fmt(cout) + '. Which other day do you want?'); return;
+  }
+  const reply = 'DM - CHECK IN ' + fmt(cin) + '\nCHECK OUT ' + fmt(cout) + '\n4 bedroom private pool property available per head 800 with breakfast - ' + (paxStr ? paxStr + ' - ' : '') + '\nBooking form: ' + AGENT_FORM;
+  await sendText(from, reply);
+}
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
