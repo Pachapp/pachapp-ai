@@ -204,6 +204,15 @@ app.post('/webhook', async (req,res)=>{
     const isOtherAd = !isRealEnq && (lc2.includes('brook valley') || lc2.includes('instagram.com') || lc2.includes('igsh='));
     if(isOtherAd) return res.sendStatus(200);
     if(isAgentMessage(text, isGroupHint)){ await handleAgentMessage(from, text, isGroupHint); return res.sendStatus(200); }
+        // HEARTY IDENTITY + HOST
+    if(lower.includes('who are you') || lower.includes('your name') || lower.includes('what is your name') || lower.includes('who is this') || lower.includes('are you ai') || lower.includes('are you robot') || lower.includes('are you human') || lower.includes('who made you') || lower.includes('what are you')){
+      await sendText(from, ' I am Hearty, Pachapp\'s Ai Assist');
+      return res.sendStatus(200);
+    }
+    if((lower.includes('talk') || lower.includes('speak') || lower.includes('call') || lower.includes('contact') || lower.includes('connect')) && (lower.includes('host') || lower.includes('owner') || lower.includes('uday') || lower.includes('manager') || lower.includes('human'))){
+      await sendText(from, 'Ofcourse Yes! When I stops Uday will Start!!!');
+      return res.sendStatus(200);
+    }
     const isPickup = lower.includes('pickup') || lower.includes('pickndrop') || lower.includes('pick up') || lower.includes('pick n drop') || lower.includes('drop');
     if(!isPickup && (lower.includes('photo') || lower.includes('photos') || lower.includes('image') || lower.includes('images') || lower.includes('pics') || lower.includes('picture') || lower.includes('pictures'))){
       if(lower.includes('more')){
