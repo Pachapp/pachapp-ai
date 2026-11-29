@@ -128,12 +128,12 @@ function isAgentMessage(text, isGroupHint){
   if(t.includes('availability enquiry')) s += 3;
   if(t.includes('total number of guests')) s += 2;
   if(t.includes('full property')) s += 2;
-    if(t.includes('please dm')) s += 2;
+  if(t.includes('please dm')) s += 2;
   if(t.includes('couple')) s += 2;
   if(t.includes('@all')) s += 2;
   if(t.includes('pool villa')) s += 2;
   if(text.length < 120 && (t.includes('pax') || t.includes('bachelor') || t.includes('student') || t.includes('private property'))) s += 2;
-  return s >= 4;
+    return s >= 4;
 }
 function parseAgentEnquiry(text){
   const dates = parseDates(text); const lower = text.toLowerCase(); let pax = null;
@@ -204,9 +204,7 @@ app.post('/webhook', async (req,res)=>{
     const isOtherAd = !isRealEnq && (lc2.includes('brook valley') || lc2.includes('instagram.com') || lc2.includes('igsh='));
     if(isOtherAd) return res.sendStatus(200);
     if(isAgentMessage(text, isGroupHint)){ await handleAgentMessage(from, text, isGroupHint); return res.sendStatus(200); }
-        // HEARTY IDENTITY + HOST
-        // HEARTY IDENTITY - EXPANDED
-       // HEARTY IDENTITY - EXPANDED
+    // HEARTY IDENTITY + HOST
     if(lower.includes('who are you') || lower.includes('your name') || lower.includes('whats your name') || lower.includes("what's your name") || lower.includes('who is this') || lower.includes('who am i talking') || lower.includes('who is speaking') || lower.includes('may i know your name') || lower.includes('your good name') || lower.includes('are you hearty') || lower.includes('is this hearty') || lower.includes('you are ai') || lower.includes('you are a bot') || lower.includes('you are a robot') || lower.includes('i think you are') || lower.includes('i doubt') || lower.includes('are you real') || (lower.includes('are you') && (lower.includes('bot') || lower.includes('ai') || lower.includes('robot') || lower.includes('human') || lower.includes('real') || lower.includes('artificial') || lower.includes('machine') || lower.includes('assistant')))){
       await sendText(from, 'I am Hearty, Pachapp\'s AI Assist !!!');
       return res.sendStatus(200);
@@ -214,9 +212,7 @@ app.post('/webhook', async (req,res)=>{
     if((lower.includes('talk') || lower.includes('speak') || lower.includes('call') || lower.includes('contact') || lower.includes('connect')) && (lower.includes('host') || lower.includes('owner') || lower.includes('uday') || lower.includes('manager') || lower.includes('human'))){
       await sendText(from, 'Ofcourse Yes! When I stops Uday will Start!!!');
       return res.sendStatus(200);
-    
-  
-  
+    }
     const isPickup = lower.includes('pickup') || lower.includes('pickndrop') || lower.includes('pick up') || lower.includes('pick n drop') || lower.includes('drop');
     if(!isPickup && (lower.includes('photo') || lower.includes('photos') || lower.includes('image') || lower.includes('images') || lower.includes('pics') || lower.includes('picture') || lower.includes('pictures'))){
       if(lower.includes('more')){
