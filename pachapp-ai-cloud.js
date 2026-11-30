@@ -314,6 +314,12 @@ async function handleAgentMessage(from, text, isGroup){
 }
 }
 const PORT = process.env.PORT || 10000;
+app.get('/webhook', (req,res)=>{
+  const VERIFY = process.env.VERIFY_TOKEN || 'pachapp123';
+  if(req.query['hub.verify_token']===VERIFY) return res.send(req.query['hub.challenge']);
+  return res.sendStatus(403);
+});
+app.get('/', (req,res)=> res.send('Pachapp AI Live'));
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
 
 
