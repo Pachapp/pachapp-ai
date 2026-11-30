@@ -312,3 +312,5 @@ async function handleAgentMessage(from, text, isGroup){
   await sendText(from, reply);
 }
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
+
+}
