@@ -8,6 +8,9 @@ const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_ID;
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'pachapp123';
 
+const AGENT_FORM = 'https://pachapp-ai-1.onrender.com/booking-form-agent.html';
+const GUEST_FORM = 'https://pachapp-ai-1.onrender.com/booking-form.html';
+
 const GROQ_API_KEY = process.env.GROQ_API_KEY || process.env.GROQ_KEY;
 let groqReady = false;
 if (GROQ_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
@@ -25,9 +28,6 @@ async function grokReply(userText) {
   } catch (e) { console.log('GROK ERROR ' + e.message); return null; }
 }
 
-
-const AGENT_FORM = 'https://pachapp-ai-1.onrender.com/booking-form-agent.html';
-const GUEST_FORM = 'https://pachapp-ai-1.onrender.com/booking-form.html';
 
 function fmt(d) {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
