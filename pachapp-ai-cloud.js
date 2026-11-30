@@ -2,6 +2,7 @@ const express = require('express');
 const axios = require('axios');
 const app = express();
 app.use(express.json());
+app.use(express.static(__dirname));
 
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_ID;
@@ -145,6 +146,6 @@ app.get('/webhook', (req, res) => {
   return res.sendStatus(403);
 });
 
-app.get('/', (req, res) => res.send('Pachapp AI Live - V46 FIXED - Member + 8 Pax Rule'));
+app.get('/', (req, res) => res.send('Pachapp AI Live - V46 FIXED - Static - Member + 8 Pax Rule'));
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, () => console.log('Live on ' + PORT));
