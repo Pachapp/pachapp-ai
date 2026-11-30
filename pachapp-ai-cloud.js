@@ -312,6 +312,7 @@ async function handleAgentMessage(from, text, isGroup){
   const reply = 'DM - CHECK IN ' + fmt(cin) + '\nCHECK OUT ' + fmt(cout) + '\n4 bedroom private pool property available per head 800 with breakfast - ' + (paxStr ? paxStr + ' - ' : '') + '\nBooking form: ' + AGENT_FORM;
   await sendText(from, reply);
 }
+}
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
 
 
