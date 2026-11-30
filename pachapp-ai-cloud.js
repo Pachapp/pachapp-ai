@@ -163,6 +163,44 @@ async function handleAgentMessage(from, text, isGroup){
   if(!avail){
     if(isGroup) return;
     await sendText(from, 'Sorry, no room for ' + fmt(cin) + ' to ' + fmt(cout) + '. Which other day do you want?'); return;
+    // PAX PARSER - accepts Member / Pax / Guest / Adults / People / We are 7
+  function parsePax(lower) {
+    let couples = 0;
+    let mC = lower.match(/(\d+)\s*couple/);
+    if (mC) couples = parseInt(mC[1], 10);
+    if (lower.includes('three couples')) couples = 3;
+    if (lower.includes('two couples')) couples = 2;
+    let kids = 0;
+    let mK = lower.match(/(\d+)\s*(kid|child)/);
+    if (mK) kids = parseInt(mK[1], 10);
+    let adults = null;
+    let pats = [
+      /member\s*:?\s*(\d+)/,
+      /pax\s*:?\s*(\d+)/,
+      /guest[s]?\s*:?\s*(\d+)/,
+      /(\d+)\s*adult/,
+      /adult[s]?\s*:?\s*(\d+)/,
+      /(\d+)\s*(member|pax|guest|person|people|head)/,
+      /we are\s+(\d+)/,
+      /group of\s+(\d+)/,
+      /total\s*:?\s*(\d+)/
+    ];
+    for (let re of pats) {
+      let m = lower.match(re);
+      if (m) { adults = parseInt(m[1], 10); break; }
+    }
+    let totalAdults = 0;
+    if (adults !== null) totalAdults = adults;
+    if (couples > 0) {
+      if (adults === null) totalAdults = couples * 2;
+      else if (lower.includes('+') && lower.includes('couple')) totalAdults = adults + couples * 2;
+    }
+    return { adults: adults, kids: kids, couples: couples, totalAdults: totalAdults };
+  }
+  // ELIGIBILITY - GROUP ONLY: 8 or more reply, less than 8 silent
+  let p = parsePax(lower);
+  if (p.totalAdults > 0 && p.totalAdults < 8 && p.couples < 3) {
+    return;
   }
   const reply = 'DM - CHECK IN ' + fmt(cin) + '\nCHECK OUT ' + fmt(cout) + '\n4 bedroom private pool property available per head 800 with breakfast - ' + (paxStr ? paxStr + ' - ' : '') + '\nBooking form: ' + AGENT_FORM;
   await sendText(from, reply);
