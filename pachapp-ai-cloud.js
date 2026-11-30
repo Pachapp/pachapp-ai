@@ -156,7 +156,7 @@ function parseAgentEnquiry(text){
 }
 async function handleAgentMessage(from, text, isGroup){
   const parsed = parseAgentEnquiry(text); const dates = parsed.dates;
-    if (parsed.pax === null) { let mm = text.toLowerCase().match(/member\s*:?\s*(\d+)/) || text.toLowerCase().match(/(\d+)\s*(member|guest|people|person|head)/) || text.toLowerCase().match(/we are\s+(\d+)/) || text.toLowerCase().match(/group of\s+(\d+)/); if (mm) parsed.pax = parseInt(mm[1], 10); }
+      if (parsed.pax === null && text.toLowerCase().includes('member')) { let a = text.toLowerCase().split('member')[1]; let b = ''; for (let c of a) { if (c >= '0' && c <= '9') b += c; else if (b) break; } if (b) parsed.pax = parseInt(b, 10); }
     if(parsed.pax !== null && parsed.pax < 8) return;
   if(dates.length < 1){ await sendText(from, 'Pachapp Wayanad - Date? Pax? Full Villa / Rooms? - DM'); return; }
   const cin = dates[0]; const cout = dates[1] || new Date(cin.getTime() + 86400000);
