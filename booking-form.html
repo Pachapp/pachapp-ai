@@ -239,7 +239,7 @@ function calc(){
   const overCapacity = bookingType==='Rooms' ? (rooms < autoRooms) : (adults > 8);
   if(bookingType==='Full Villa'){
     if(adults>8) hintEl.textContent='Full Villa = 4 Rooms fixed • Capacity 8 Adults • '+extraAdults+' Adult(s) OVER capacity — Extra charged';
-    else hintEl.textContent='Full Villa = 4 Rooms fixed • Capacity 8 Adults • Weekday 6400 / Weekend 8000 / Festival & Holiday 9600 (+20%)';
+    
   } else if(!roomsManual){
     hintEl.textContent='Rooms = Auto ceil(Adults / 2) • Need '+autoRooms+' Room(s) for '+adults+' Adults • Capacity '+capacity+' Adults';
   } else {
