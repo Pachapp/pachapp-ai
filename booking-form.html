@@ -128,6 +128,10 @@ input[type="date"]::-webkit-calendar-picker-indicator{opacity:.65;cursor:pointer
 <div class="pay-sub2">Scan QR • Pay advance • Enter UTR below</div>
 <div class="pay-sub2" style="font-size:18px; font-weight:600;"><div style="text-align:center;font-size:18px;font-weight:600;color:#000;margin:10px 0 6px;line-height:1.6">+91 99619 17169</div>
 <input id="utr" class="field" style="background:rgba(255,255,255,.92);color:#000;border:1px solid #CCC" placeholder="Enter UTR after payment">
+ .marquee-wrap{overflow:hidden;background:#0A0A14;border:1px solid rgba(0,0,0,.2);border-radius:999px;padding:13px 0;margin:34px 0 22px}
+.marquee-track{display:flex;width:max-content;animation:marquee 24s linear infinite}
+.marquee-track span{white-space:nowrap;font-size:14px;font-weight:500;letter-spacing:.14em;line-height:1.6;color:#FFE9A8;padding:0 14px}
+@keyframes marquee{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 <div class="hint" style="color:#333">Pachapp will verify after checking bank.</div></div>
 <div class="marquee-wrap"><div class="marquee-track"><span>WELCOME TO PACHAPP POOL VILLA &nbsp;✦&nbsp; LUCKY HILL • MEPPADI • WAYANAD &nbsp;✦&nbsp; PRIVATE POOL • PEACEFUL STAY • FAMILY COMFORT &nbsp;✦&nbsp; KARAOKE • DOLBY ATMOS SOUND &nbsp;✦&nbsp; THANK YOU FOR CHOOSING PACHAPP &nbsp;✦&nbsp;</span><span>WELCOME TO PACHAPP POOL VILLA &nbsp;✦&nbsp; LUCKY HILL • MEPPADI • WAYANAD &nbsp;✦&nbsp; PRIVATE POOL • PEACEFUL STAY • FAMILY COMFORT &nbsp;✦&nbsp; KARAOKE • DOLBY ATMOS SOUND &nbsp;✦&nbsp; THANK YOU FOR CHOOSING PACHAPP &nbsp;✦&nbsp;</span></div></div>
 <button id="submitBtn" class="submit"><span class="confirm-text">Confirm Booking</span></button><div id="statusMsg" class="status"></div>
