@@ -8,6 +8,24 @@ const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
 const PHONE_NUMBER_ID = process.env.PHONE_NUMBER_ID || process.env.WHATSAPP_PHONE_ID;
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'pachapp123';
 
+const GROQ_API_KEY = process.env.GROQ_API_KEY || process.env.GROQ_KEY;
+let groqReady = false;
+if (GROQ_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
+const GROQ_MODEL = 'openai/gpt-oss-20b';
+const AMENITIES_SUMMARY = 'Pachapp Pool Villa - Wayanad. Arrival 2 PM, Departure 12 PM. Max 20 guests Full Villa. 4 rooms King beds, attached bathroom, 7 bathrooms. Facilities: WiFi, CCTV, TV, Hot water, Filtered water, Free and Paid Breakfast/Dinner, Pet friendly Rs 1000, Free parking 6 cars, Private Kitchen, Inverter, First aid, Caretaker 24h. Pool Private Depth 120cm 8 AM to 11 PM. Barbecue Free self use, Campfire Rs 500. Rules: Smoking allowed, Alcohol allowed, Party/DJ allowed Music till 11 PM. 20% Advance mandatory non-refundable. Booking form: ' + GUEST_FORM;
+
+async function grokReply(userText) {
+  if (!groqReady) return null;
+  try {
+    const r = await axios.post('https://api.groq.com/openai/v1/chat/completions',
+      { model: GROQ_MODEL, messages: [{ role: 'system', content: 'You are Pachapp AI Agent for Pachapp Pool Villa, Wayanad. Talk like warm human, relaxed, friendly. Never invent facilities. Only use true facts: ' + AMENITIES_SUMMARY + ' Keep replies short, human, warm. Do not mention you are AI unless asked.' }, { role: 'user', content: userText }] },
+      { headers: { Authorization: 'Bearer ' + GROQ_API_KEY, 'Content-Type': 'application/json' } });
+    const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
+    return out ? out.trim() : null;
+  } catch (e) { console.log('GROK ERROR ' + e.message); return null; }
+}
+
+
 const AGENT_FORM = 'https://pachapp-ai-1.onrender.com/booking-form-agent.html';
 const GUEST_FORM = 'https://pachapp-ai-1.onrender.com/booking-form.html';
 
@@ -133,6 +151,8 @@ app.post('/webhook', async (req, res) => {
       await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nDo you want Full Villa or Rooms?\n\nBooking form:\n' + GUEST_FORM);
       return res.sendStatus(200);
     }
+    const grokOut = await grokReply(text);
+    if (grokOut) { await sendText(from, grokOut); return res.sendStatus(200); }
     await sendText(from, 'Welcome to Pachapp Pool Villa, Wayanad.\n\nWhat dates are you planning?');
     return res.sendStatus(200);
   } catch (e) {
@@ -146,6 +166,6 @@ app.get('/webhook', (req, res) => {
   return res.sendStatus(403);
 });
 
-app.get('/', (req, res) => res.send('Pachapp AI Live - V46 FIXED - Static - Member + 8 Pax Rule'));
+app.get('/', (req, res) => res.send('Pachapp AI Live - V47 FIXED - Grok + Member + 8 Pax Rule'));
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, () => console.log('Live on ' + PORT));
