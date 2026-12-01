@@ -50,8 +50,8 @@ function moveDownMsg(){
 var st=document.querySelector('p[role="status"]');if(!st)return;
 if(/No Vacancy|Past Date|NOT saved/i.test(st.textContent||'')){showInCheckout(st.textContent,true);st.style.display='none';}
 }
-function tick(){fixQR();fixMarquee();moveDownMsg();var d=getDates();var key=d.checkin+'|'+d.checkout;if(window.__LAST_KEY__!==key){window.__LAST_KEY__=key;if(d.checkin&&d.checkout)checkReal();}}
-setInterval(tick,1000);
-document.addEventListener('change',function(e){if(e.target&&e.target.type==='date')checkReal();},true);
+function tick(){try{moveDownMsg();var d=getDates();var key=d.checkin+'|'+d.checkout;if(window.__LAST_KEY__!==key){window.__LAST_KEY__=key;if(d.checkin&&d.checkout)checkReal();}}catch(e){}}
+setInterval(tick,1500);
+document.addEventListener('change',function(e){if(e.target&&e.target.type==='date'){try{checkReal();}catch(err){}}},true);
 })();
 </script>
