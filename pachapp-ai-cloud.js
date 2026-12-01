@@ -101,6 +101,7 @@ function parseDates(text){
   }
   if(lower.includes('tomorrow') && !lower.includes('today')){ return [tomorrow, new Date(tomorrow.getTime()+86400000)]; }
   const months = {jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3, may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7, sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11};
+  const dates = [];
   // FIX - jan1, 1jan, jan-1, jan1 2025 - month and number stuck together
   const monthNames = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
   const reStuck1 = new RegExp('(' + monthNames + ')\\s*[- ]?\\s*(\\d{1,2})(?:\\s*(\\d{4}))?', 'gi');
@@ -127,7 +128,6 @@ function parseDates(text){
     if(!mm[3] && dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1);
     if(!dates.find(x=>x.getTime()===dt.getTime())) dates.push(dt);
   }
-  const dates = [];
   const re1 = /(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})/g;
   let m;
   while((m=re1.exec(lower))!==null){
@@ -219,6 +219,9 @@ function isAgentMessage(text, isGroupHint){
   if(t.includes('bachelor') || t.includes('bach')) score += 2;
   if(t.includes('student')) score += 2;
   if(t.includes('private property')) score += 2;
+  if(t.includes('members')) score += 2;
+  if(t.includes('private property with pool') || t.includes('property with pool')) score += 2;
+  if(t.includes('family and friends')) score += 2;
   if(t.includes('pls dm') || t.includes('plz dm') || t.includes('dm')) score += 2;
   if(t.includes('available??') || t.includes('available?') || t.includes('any available') || t.includes('any property')) score += 2;
   if(t.includes('3bhk') || t.includes('bhk')) score += 1;
@@ -536,6 +539,6 @@ app.get('/webhook', (req,res)=>{
   return res.sendStatus(403);
 });
 
-app.get('/', (req,res)=> res.send('Pachapp AI Live - V55 MERGED - jan1 Fix + No Generic Grok - No Yesterday AVAILABLE - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
+app.get('/', (req,res)=> res.send('Pachapp AI Live - V56 MERGED - Dates Crash Fixed + Agent Members - jan1 Fix + No Generic Grok - No Yesterday AVAILABLE - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
