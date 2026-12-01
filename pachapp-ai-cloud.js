@@ -652,6 +652,14 @@ await logChat(from, 'user', text);
       await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!!\n\nWhat exact dates in ' + monthWord + ' are you planning? Please give day - e.g. Jan 5 to Jan 7.');
       return res.sendStatus(200);
     }
+      if(lower.includes('already told') || lower.includes('i told you') || lower.includes('told you') || lower.includes('why asking') || lower.includes('date i said') || lower.includes('i said')){
+      if(mem.checkin && mem.checkout){
+        await sendText(from, 'Yes, you told me - ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - ' + (mem.villaType || 'Full Villa / Rooms') + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      } else {
+        await sendText(from, 'Sorry, I missed it. What dates are you planning?');
+      }
+      return res.sendStatus(200);
+    }
     // Grok for relaxed human guest conversation - only for guest mode, not agent mode
     const grokOut = await grokReply(text, mem);
     if(grokOut){
