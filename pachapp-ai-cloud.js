@@ -329,7 +329,7 @@ function isAgentMessage(text, isGroupHint){
   if(t.includes('b2c') || t.includes('b2b')) score += 1;
   if(t.includes('full property')) score += 2;
   if(t.includes('any availability')) score += 2;
-  if(t.includes('available?')) score += 2;
+
   if(t.includes('please dm') || t.includes('please dm')) score += 2;
   if(t.includes('couple')) score += 2;
   if(t.includes('@all')) score += 2;
