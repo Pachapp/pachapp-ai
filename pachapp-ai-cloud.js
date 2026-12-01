@@ -640,7 +640,7 @@ await logChat(from, 'user', text);
       }
       return res.sendStatus(200);
     }
-    }
+    
     if(lower.includes('hi') || lower.includes('hello') || lower.includes('hey')){
       await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!! Welcome to Pachapp Pool Villa, Wayanad.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
