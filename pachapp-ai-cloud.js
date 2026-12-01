@@ -472,7 +472,22 @@ app.get('/api/check-availability', async (req,res)=>{
     return res.json({available:true});
   }catch(e){ return res.json({available:true}); }
 });
-
+// ===== VOICE TO TEXT - ALL LANGUAGES - ADDITIVE ONLY =====
+async function transcribeVoice(mediaId){
+  try{
+    const meta = await axios.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}});
+    const url = meta.data.url;
+    const audio = await axios.get(url, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}, responseType:'arraybuffer'});
+    const form = new FormData();
+    form.append('file', new Blob([audio.data], {type:'audio/ogg'}), 'voice.ogg');
+    form.append('model', 'whisper-large-v3');
+    form.append('response_format', 'text');
+    const r = await axios.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer ' + GROQ_API_KEY}});
+    const txt = (typeof r.data === 'string' ? r.data : (r.data.text || '')).trim();
+    console.log('VOICE TRANSCRIBED: ' + txt);
+    return txt;
+  }catch(e){ console.log('VOICE ERROR ' + e.message); return ''; }
+}
 // ===== WEBHOOK - 2 STYLES =====
 app.post('/webhook', async (req,res)=>{
   try{
