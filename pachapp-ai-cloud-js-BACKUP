@@ -77,7 +77,8 @@ const GROQ_MODEL = 'openai/gpt-oss-20b';
 async function grokReply(userText, mem){
   if(!groqReady) return null;
   try{
-    const systemPrompt = 'You are Hearty, never use emoji, never say Hi there, always start with Hi, I am Hearty! the AI Assist of Pachapp!!!, the AI Assist of Pachapp!!! Your name is Hearty. When asked your name, always say: I am Hearty! the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Aim: Talking and convincing the guest and tactfully doing the business with the guest. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + ' If guest asks for photos, say you will send photos. If guest asks for availability, ask dates. Keep replies short, human, warm. Do not mention you are AI unless asked.';
+    const systemPrompt = 'You are Hearty, never use emoji, never say Hi there, always start with Hi, I am Hearty! the AI Assist of Pachapp!!!, the AI Assist of Pachapp!!! Your name is Hearty. When asked your name, always say: I am Hearty! the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Aim: Talking and convincing the guest and tactfully doing the business with the guest. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + ' If guest asks for photos, say you will send photos. If guest asks for availability, ask dates. ... Keep replies short, human, warm. Reply in same language as guest. If guest speaks Malayalam, reply in Malayalam. If Hindi, reply in Hindi. If Tamil, reply in Tamil. If Telugu, reply in Telugu. If Kannada, reply in Kannada. If English, reply in English. Never change language. Do not mention you are AI unless asked.';
+  
     const r = await axios.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: systemPrompt}, {role:'user', content: userText}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
     const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
     return out ? out.trim() : null;
@@ -87,7 +88,79 @@ async function grokReply(userText, mem){
 // ===== MEMORY =====
 const memory = {};
 function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0}; return memory[phone]; }
+// ===== STEP 2 - MEMORY - ADDITIVE ONLY =====
+const BOTMEMORY_TABLE = 'BotMemory';
+const BOTCHATLOG_TABLE = 'BotChatLog';
 
+async function loadSession(phone){
+  let mem = getMem(phone);
+  try{
+    const q = encodeURIComponent("{Phone}='"+String(phone)+"'");
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTMEMORY_TABLE) + '?filterByFormula=' + q + '&maxRecords=1';
+    const r = await fetch(url, {headers:{Authorization:'Bearer '+AIRTABLE_TOKEN}});
+    const j = await r.json();
+    const rec = (j.records||[])[0];
+    if(rec){
+      const f = rec.fields||{};
+      mem._recordId = rec.id;
+      if(f.Checkin) mem.checkin = new Date(f.Checkin+'T00:00:00');
+      if(f.Checkout) mem.checkout = new Date(f.Checkout+'T00:00:00');
+      if(f.VillaType) mem.villaType = f.VillaType;
+      if(f.Adults) mem.adults = Number(f.Adults);
+      if(f.Couples) mem.couples = Number(f.Couples);
+      if(f.Name) mem.guestName = f.Name;
+      if(f.Step) mem.step = f.Step;
+    }
+  }catch(e){ console.log('LOAD fail, using old RAM: '+e.message); }
+  return mem;
+}
+
+async function saveSession(phone, mem){
+  memory[phone]=mem;
+  try{
+    const fields = {};
+    fields.Phone = String(phone);
+    if(mem.checkin) fields.Checkin = mem.checkin.toISOString().slice(0,10);
+    if(mem.checkout) fields.Checkout = mem.checkout.toISOString().slice(0,10);
+    if(mem.villaType) fields.VillaType = mem.villaType;
+    if(mem.adults) fields.Adults = mem.adults;
+    if(mem.couples) fields.Couples = mem.couples;
+    if(mem.guestName) fields.Name = mem.guestName;
+    fields.Step = mem.step || 'ask-next';
+    fields.UpdatedAt = new Date().toISOString();
+    const base = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTMEMORY_TABLE);
+    const headers = {Authorization:'Bearer '+AIRTABLE_TOKEN, 'Content-Type':'application/json'};
+    if(mem._recordId){
+      const pr = await fetch(base, {method:'PATCH', headers:headers, body:JSON.stringify({records:[{id:mem._recordId, fields:fields}]})});
+      const pj = await pr.json();
+      if(!pr.ok) console.log('BotMemory SAVE PATCH fail: '+JSON.stringify(pj));
+    } else {
+      const r = await fetch(base, {method:'POST', headers:headers, body:JSON.stringify({records:[{fields:fields}]})});
+      const j = await r.json();
+      if(!r.ok) console.log('BotMemory SAVE POST fail: '+JSON.stringify(j));
+      else if(j.records && j.records[0]) mem._recordId = j.records[0].id;
+    }
+  }catch(e){ console.log('SAVE fail: '+e.message); }
+}
+async function logChat(phone, role, text){
+  if(!text) return;
+  try{
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTCHATLOG_TABLE);
+    await fetch(url, {method:'POST', headers:{Authorization:'Bearer '+AIRTABLE_TOKEN, 'Content-Type':'application/json'}, body:JSON.stringify({records:[{fields:{Phone:String(phone), Role:role, Text:String(text).slice(0,2000), Time:new Date().toISOString()}}]})});
+  }catch(e){ console.log('ChatLog fail: '+e.message); }
+}
+
+async function getChatHistory(phone, limit){
+  try{
+    if(!limit) limit = 20;
+    const q = encodeURIComponent("{Phone}='"+String(phone)+"'");
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTCHATLOG_TABLE) + '?filterByFormula=' + q + '&maxRecords=' + limit;
+    const r = await fetch(url, {headers:{Authorization:'Bearer '+AIRTABLE_TOKEN}});
+    const j = await r.json();
+    return (j.records||[]).reverse().map(function(rec){ return (rec.fields.Role||'user')+': '+(rec.fields.Text||''); }).join('\n');
+  }catch(e){ return ''; }
+}
+// ===== END STEP 2 =====
 // ===== DATES =====
 function parseDates(text){
   const lower = text.toLowerCase();
@@ -257,7 +330,7 @@ function isAgentMessage(text, isGroupHint){
   if(t.includes('b2c') || t.includes('b2b')) score += 1;
   if(t.includes('full property')) score += 2;
   if(t.includes('any availability')) score += 2;
-  if(t.includes('available?')) score += 2;
+
   if(t.includes('please dm') || t.includes('please dm')) score += 2;
   if(t.includes('couple')) score += 2;
   if(t.includes('@all')) score += 2;
@@ -400,21 +473,43 @@ app.get('/api/check-availability', async (req,res)=>{
     return res.json({available:true});
   }catch(e){ return res.json({available:true}); }
 });
-
+// ===== VOICE TO TEXT - ALL LANGUAGES - ADDITIVE ONLY =====
+async function transcribeVoice(mediaId){
+  try{
+    const meta = await axios.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}});
+    const url = meta.data.url;
+    const audio = await axios.get(url, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}, responseType:'arraybuffer'});
+    const form = new FormData();
+    form.append('file', new Blob([audio.data], {type:'audio/ogg'}), 'voice.ogg');
+    form.append('model', 'whisper-large-v3');
+    form.append('response_format', 'text');
+    const r = await axios.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer ' + GROQ_API_KEY}});
+    const txt = (typeof r.data === 'string' ? r.data : (r.data.text || '')).trim();
+    console.log('VOICE TRANSCRIBED: ' + txt);
+    return txt;
+  }catch(e){ console.log('VOICE ERROR ' + e.message); return ''; }
+}
 // ===== WEBHOOK - 2 STYLES =====
 app.post('/webhook', async (req,res)=>{
   try{
     const entry = req.body.entry && req.body.entry[0] && req.body.entry[0].changes && req.body.entry[0].changes[0] && req.body.entry[0].changes[0].value;
     const msg = entry && entry.messages && entry.messages[0];
-    if(!msg || msg.type!=='text'){ return res.sendStatus(200); }
+       if(!msg || (msg.type!=='text' && msg.type!=='audio')){ return res.sendStatus(200); }
     // DEDUP - If Meta re-sends same message id, ignore it - stops answers at different times with no new question
     const mid = msg.id || '';
     if(mid && seenMsgIds.has(mid)){ console.log('DEDUP - duplicate msg id ignored: ' + mid); return res.sendStatus(200); }
     if(mid){ seenMsgIds.add(mid); setTimeout(()=>seenMsgIds.delete(mid), 10*60*1000); }
     const from = msg.from;
-    const text = msg.text.body.trim();
+    let text = '';
+    if(msg.type==='audio'){
+      text = await transcribeVoice(msg.audio.id);
+      if(!text){ await sendText(from, 'Sorry, I could not hear voice clearly. Please type your message.'); return res.sendStatus(200); }
+    } else {
+      text = msg.text.body.trim();
+    }
     const lower = text.toLowerCase();
-    const mem = getMem(from);
+    const mem = await loadSession(from);
+await logChat(from, 'user', text);
     // OWNER / HOST RULE - Exact answer, no Grok invention
     // Variations: Can I talk to owner? Can I talk to host? May I talk to host? Is host available to talk?
     const talkOwner = (lower.includes('talk') || lower.includes('speak')) && (lower.includes('owner') || lower.includes('host') || lower.includes('uday'));
@@ -505,12 +600,17 @@ app.post('/webhook', async (req,res)=>{
         const cin = dates[0];
         const cout = dates[1] || new Date(cin.getTime()+86400000);
         mem.checkin=cin; mem.checkout=cout;
+        await saveSession(from, mem);
         const avail = await checkAvailability(cin, cout);
         const availLine = avail ? ('AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '.') : ('NOT AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '. Please try other dates.');
         await sendText(from, availLine + '\n\n' + amen + '\n\nShall I send you the booking form?');
         return res.sendStatus(200);
       }
-      await sendText(from, amen + '\n\nWhat dates are you planning?');
+            if(mem.checkin && mem.checkout){
+        await sendText(from, amen + '\n\nYou asked for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - still AVAILABLE. Shall I send booking form?');
+      } else {
+        await sendText(from, amen + '\n\nWhat dates are you planning?');
+      }
       return res.sendStatus(200);
     }
     const dates = parseDates(text);
@@ -518,35 +618,51 @@ app.post('/webhook', async (req,res)=>{
       const cin = dates[0];
       const cout = dates[1] || new Date(cin.getTime()+86400000);
       mem.checkin=cin; mem.checkout=cout;
+      await saveSession(from, mem);
       const avail = await checkAvailability(cin, cout);
       if(!avail){
         await sendText(from, 'Sorry, rooms are not available for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nPlease try other dates. What dates?');
         return res.sendStatus(200);
       }
-      let villa = mem.villaType || '';
-      if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa')) villa='Full Villa';
+            let villa = '';
+                if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa')) villa='Full Villa';
       else if(lower.includes('room')) villa='Rooms';
-      if(villa) mem.villaType=villa;
+      mem.villaType = villa;
+      await saveSession(from, mem);
       if(villa){
         await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - ' + villa + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
         return res.sendStatus(200);
-      }
+      }      
       await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nDo you want Full Villa or Rooms?');
       return res.sendStatus(200);
     }
-    if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa') || lower.includes('room')){
+        if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa') || lower.includes('room')){
       let villa='Rooms';
       if(lower.includes('full') || lower.includes('villa')) villa='Full Villa';
       mem.villaType=villa;
-      // FIX - NEVER say AVAILABLE from yesterday / old memory. No dates in THIS message = ask dates, do NOT invent AVAILABLE
+      await saveSession(from, mem);
+      if(mem.checkin && mem.checkout){
+        const avail2 = await checkAvailability(mem.checkin, mem.checkout);
+        if(avail2){
+          await sendText(from, 'AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - ' + villa + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+        } else {
+          await sendText(from, 'Sorry, rooms are not available for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + '.\n\nPlease try other dates. What dates?');
+        }
+        return res.sendStatus(200);
+      }
       await sendText(from, 'Okay - ' + villa + '.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
-    if(lower.includes('book') || lower.includes('form') || lower.includes('confirm')){
-      // FIX - NEVER say AVAILABLE from old memory. No dates in THIS message = ask dates
-      await sendText(from, 'Sure. What dates are you planning? And do you want Full Villa or Rooms?');
+        if(lower.includes('book') || lower.includes('form') || lower.includes('confirm')){
+      if(mem.checkin && mem.checkout){
+        const villa2 = mem.villaType || 'Full Villa / Rooms';
+        await sendText(from, 'Yes - for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - ' + villa2 + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      } else {
+        await sendText(from, 'Sure. What dates are you planning? And do you want Full Villa or Rooms?');
+      }
       return res.sendStatus(200);
     }
+    
     if(lower.includes('hi') || lower.includes('hello') || lower.includes('hey')){
       await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!! Welcome to Pachapp Pool Villa, Wayanad.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
@@ -556,6 +672,22 @@ app.post('/webhook', async (req,res)=>{
     if(monthYearMatch && dates.length===0){
       const monthWord = monthYearMatch[0];
       await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!!\n\nWhat exact dates in ' + monthWord + ' are you planning? Please give day - e.g. Jan 5 to Jan 7.');
+      return res.sendStatus(200);
+    }
+      if(lower.includes('already told') || lower.includes('i told you') || lower.includes('told you') || lower.includes('why asking') || lower.includes('date i said') || lower.includes('i said')){
+      if(mem.checkin && mem.checkout){
+        await sendText(from, 'Yes, you told me - ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - ' + (mem.villaType || 'Full Villa / Rooms') + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      } else {
+        await sendText(from, 'Sorry, I missed it. What dates are you planning?');
+      }
+      return res.sendStatus(200);
+    }
+        if(lower.includes('price') || lower.includes('rate') || lower.includes('cost') || lower.includes('how much') || lower.includes('charge')){
+      if(mem.checkin && mem.checkout){
+        await sendText(from, 'For ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      } else {
+        await sendText(from, 'Full Villa - Weekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nWhat dates are you planning?');
+      }
       return res.sendStatus(200);
     }
     // Grok for relaxed human guest conversation - only for guest mode, not agent mode
@@ -578,4 +710,3 @@ app.get('/webhook', (req,res)=>{
 app.get('/', (req,res)=> res.send('Pachapp AI Live - V59 MERGED - Caretaker + 4 Rooms + Ladly - Website + Owner Names + Caretaker - No DM Newline + Karaoke + No DJ - Dates Crash Fixed + Agent Members - jan1 Fix + No Generic Grok - No Yesterday AVAILABLE - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
-
