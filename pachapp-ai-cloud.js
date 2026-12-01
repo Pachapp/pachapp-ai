@@ -138,6 +138,7 @@ async function saveSession(phone, mem){
   const j = await r.json();
   if(!r.ok) console.log('BotMemory SAVE POST fail: '+JSON.stringify(j));
   else if(j.records && j.records[0]) mem._recordId = j.records[0].id;
+  }catch(e){ console.log('SAVE fail: '+e.message); }
 }
     }
   }catch(e){ console.log('SAVE fail: '+e.message); }
