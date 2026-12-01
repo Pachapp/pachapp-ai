@@ -87,17 +87,18 @@ async function grokReply(userText, mem){
 // ===== MEMORY =====
 const memory = {};
 function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0}; return memory[phone]; }
-// ===== STEP 2 - AIRTABLE MEMORY - ADDITIVE ONLY, OLD CODE KEPT =====
+// ===== STEP 2 - MEMORY - ADDITIVE ONLY =====
 const BOTMEMORY_TABLE = 'BotMemory';
 const BOTCHATLOG_TABLE = 'BotChatLog';
 
-// Load session from Airtable, fallback to old RAM memory if Airtable fails
 async function loadSession(phone){
   let mem = getMem(phone);
   try{
-    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTMEMORY_TABLE);
-    const res = await 【entity-axios¦canonical_name=axios】.get(url, {headers:{Authorization:'Bearer '+AIRTABLE_TOKEN}, params:{filterByFormula:"{Phone}='"+String(phone).replace(/'/g,"\\'")+"'", maxRecords:1}});
-    const rec = (res.data.records||[])[0];
+    const q = encodeURIComponent("{Phone}='"+String(phone)+"'");
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTMEMORY_TABLE) + '?filterByFormula=' + q + '&maxRecords=1';
+    const r = await fetch(url, {headers:{Authorization:'Bearer '+AIRTABLE_TOKEN}});
+    const j = await r.json();
+    const rec = (j.records||[])[0];
     if(rec){
       const f = rec.fields||{};
       mem._recordId = rec.id;
@@ -109,49 +110,51 @@ async function loadSession(phone){
       if(f.Name) mem.guestName = f.Name;
       if(f.Step) mem.step = f.Step;
     }
-  }catch(e){ console.log('BotMemory LOAD fail, using old RAM: '+e.message); }
+  }catch(e){ console.log('LOAD fail, using old RAM: '+e.message); }
   return mem;
 }
 
 async function saveSession(phone, mem){
   memory[phone]=mem;
   try{
-    const fields = {
-      Phone: String(phone),
-      Checkin: mem.checkin ? mem.checkin.toISOString().slice(0,10) : undefined,
-      Checkout: mem.checkout ? mem.checkout.toISOString().slice(0,10) : undefined,
-      VillaType: mem.villaType || undefined,
-      Adults: mem.adults || undefined,
-      Couples: mem.couples || undefined,
-      Name: mem.guestName || undefined,
-      Step: mem.step || 'ask-next',
-      UpdatedAt: new Date().toISOString()
-    };
-    Object.keys(fields).forEach(k=> fields[k]===undefined && delete fields[k]);
+    const fields = {};
+    fields.Phone = String(phone);
+    if(mem.checkin) fields.Checkin = mem.checkin.toISOString().slice(0,10);
+    if(mem.checkout) fields.Checkout = mem.checkout.toISOString().slice(0,10);
+    if(mem.villaType) fields.VillaType = mem.villaType;
+    if(mem.adults) fields.Adults = mem.adults;
+    if(mem.couples) fields.Couples = mem.couples;
+    if(mem.guestName) fields.Name = mem.guestName;
+    fields.Step = mem.step || 'ask-next';
+    fields.UpdatedAt = new Date().toISOString();
     const base = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTMEMORY_TABLE);
     const headers = {Authorization:'Bearer '+AIRTABLE_TOKEN, 'Content-Type':'application/json'};
     if(mem._recordId){
-      await 【entity-axios¦canonical_name=axios】.patch(base, {records:[{id:mem._recordId, fields}]}, {headers});
+      await fetch(base, {method:'PATCH', headers:headers, body:JSON.stringify({records:[{id:mem._recordId, fields:fields}]})});
     } else {
-      const r = await 【entity-axios¦canonical_name=axios】.post(base, {records:[{fields}]}, {headers});
-      if(r.data.records && r.data.records[0]) mem._recordId = r.data.records[0].id;
+      const r = await fetch(base, {method:'POST', headers:headers, body:JSON.stringify({records:[{fields:fields}]})});
+      const j = await r.json();
+      if(j.records && j.records[0]) mem._recordId = j.records[0].id;
     }
-  }catch(e){ console.log('BotMemory SAVE fail: '+JSON.stringify(e.response?e.response.data:e.message)); }
+  }catch(e){ console.log('SAVE fail: '+e.message); }
 }
 
 async function logChat(phone, role, text){
   if(!text) return;
   try{
     const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTCHATLOG_TABLE);
-    await 【entity-axios¦canonical_name=axios】.post(url, {records:[{fields:{Phone:String(phone), Role:role, Text:String(text).slice(0,2000), Time:new Date().toISOString()}}]}, {headers:{Authorization:'Bearer '+AIRTABLE_TOKEN, 'Content-Type':'application/json'}});
+    await fetch(url, {method:'POST', headers:{Authorization:'Bearer '+AIRTABLE_TOKEN, 'Content-Type':'application/json'}, body:JSON.stringify({records:[{fields:{Phone:String(phone), Role:role, Text:String(text).slice(0,2000), Time:new Date().toISOString()}}]})});
   }catch(e){ console.log('ChatLog fail: '+e.message); }
 }
 
-async function getChatHistory(phone, limit=20){
+async function getChatHistory(phone, limit){
   try{
-    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTCHATLOG_TABLE);
-    const res = await axios.get(url, {headers:{Authorization:'Bearer '+AIRTABLE_TOKEN}, params:{filterByFormula:"{Phone}='"+String(phone).replace(/'/g,"\\'")+"'", sort:[{field:'Time', direction:'desc'}], maxRecords:limit}});
-    return (res.data.records||[]).reverse().map(r=> (r.fields.Role||'user')+': '+(r.fields.Text||'')).join('\n');
+    if(!limit) limit = 20;
+    const q = encodeURIComponent("{Phone}='"+String(phone)+"'");
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTCHATLOG_TABLE) + '?filterByFormula=' + q + '&maxRecords=' + limit;
+    const r = await fetch(url, {headers:{Authorization:'Bearer '+AIRTABLE_TOKEN}});
+    const j = await r.json();
+    return (j.records||[]).reverse().map(function(rec){ return (rec.fields.Role||'user')+': '+(rec.fields.Text||''); }).join('\n');
   }catch(e){ return ''; }
 }
 // ===== END STEP 2 =====
