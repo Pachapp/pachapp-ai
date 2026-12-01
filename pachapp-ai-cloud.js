@@ -484,7 +484,8 @@ app.post('/webhook', async (req,res)=>{
     const from = msg.from;
     const text = msg.text.body.trim();
     const lower = text.toLowerCase();
-    const mem = getMem(from);
+    const mem = await loadSession(from);
+await logChat(from, 'user', text);
     // OWNER / HOST RULE - Exact answer, no Grok invention
     // Variations: Can I talk to owner? Can I talk to host? May I talk to host? Is host available to talk?
     const talkOwner = (lower.includes('talk') || lower.includes('speak')) && (lower.includes('owner') || lower.includes('host') || lower.includes('uday'));
