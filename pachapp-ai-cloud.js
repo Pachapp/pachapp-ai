@@ -130,20 +130,17 @@ async function saveSession(phone, mem){
     const base = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTMEMORY_TABLE);
     const headers = {Authorization:'Bearer '+AIRTABLE_TOKEN, 'Content-Type':'application/json'};
     if(mem._recordId){
-  const pr = await fetch(base, {method:'PATCH', headers:headers, body:JSON.stringify({records:[{id:mem._recordId, fields:fields}]})});
-  const pj = await pr.json();
-  if(!pr.ok) console.log('BotMemory SAVE PATCH fail: '+JSON.stringify(pj));
-} else {
-  const r = await fetch(base, {method:'POST', headers:headers, body:JSON.stringify({records:[{fields:fields}]})});
-  const j = await r.json();
-  if(!r.ok) console.log('BotMemory SAVE POST fail: '+JSON.stringify(j));
-  else if(j.records && j.records[0]) mem._recordId = j.records[0].id;
-  }catch(e){ console.log('SAVE fail: '+e.message); }
-}
+      const pr = await fetch(base, {method:'PATCH', headers:headers, body:JSON.stringify({records:[{id:mem._recordId, fields:fields}]})});
+      const pj = await pr.json();
+      if(!pr.ok) console.log('BotMemory SAVE PATCH fail: '+JSON.stringify(pj));
+    } else {
+      const r = await fetch(base, {method:'POST', headers:headers, body:JSON.stringify({records:[{fields:fields}]})});
+      const j = await r.json();
+      if(!r.ok) console.log('BotMemory SAVE POST fail: '+JSON.stringify(j));
+      else if(j.records && j.records[0]) mem._recordId = j.records[0].id;
     }
   }catch(e){ console.log('SAVE fail: '+e.message); }
 }
-
 async function logChat(phone, role, text){
   if(!text) return;
   try{
