@@ -576,6 +576,7 @@ await logChat(from, 'user', text);
         const cin = dates[0];
         const cout = dates[1] || new Date(cin.getTime()+86400000);
         mem.checkin=cin; mem.checkout=cout;
+        await saveSession(from, mem);
         const avail = await checkAvailability(cin, cout);
         const availLine = avail ? ('AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '.') : ('NOT AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '. Please try other dates.');
         await sendText(from, availLine + '\n\n' + amen + '\n\nShall I send you the booking form?');
