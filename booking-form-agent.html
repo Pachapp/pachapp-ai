@@ -5,9 +5,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Great+Vibes&family=Poppins:wght@200;400;500;600;700;800&display=swap');
 *{box-sizing:border-box}body{margin:0;font-family:Poppins,system-ui;background:radial-gradient(900px 480px at 18% -5%,rgba(56,189,248,.30),transparent 55%),radial-gradient(820px 520px at 92% 18%,rgba(168,85,247,.28),transparent 55%),linear-gradient(160deg,#0b1226 0%,#11162f 42%,#0a1a18 100%);color:#fff;padding:12px}
 .wrap{max-width:500px;margin:auto;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.20);border-radius:26px;padding:14px;box-shadow:0 24px 70px rgba(0,0,0,.45);backdrop-filter:blur(12px)}
-.logo{background:#fff;color:#111;border-radius:18px;padding:12px 10px 8px;text-align:center}
-.logo-p{font-family:'Great Vibes',cursive;font-size:58px;line-height:1;color:#1a9a3d;margin:0}
-.logo-b{font-family:Poppins,sans-serif;font-size:20px;font-weight:700;letter-spacing:.02em;color:#111;margin:-6px 0 2px}
+.logo{background:#fff;color:#111;border-radius:18px;padding:10px;text-align:center}
+.logo img{width:100%;max-width:320px;display:block;margin:auto;border-radius:10px;background:#fff}
 .logo small{display:block;font-size:11px;letter-spacing:.3em;font-weight:600;opacity:.6;margin-top:4px}
 h1{text-align:center;font-size:15.5px;font-weight:200;letter-spacing:.22em;color:rgba(255,255,255,.85);margin:16px 0 0}
 .alert{margin-top:12px;border:1px solid rgba(248,113,113,.8);background:rgba(239,68,68,.15);border-radius:12px;padding:10px;text-align:center;font-size:13px;font-weight:600;color:#fecaca}
@@ -49,7 +48,7 @@ label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.7;di
 .sparkle{position:absolute;color:#FEF3C7;pointer-events:none;text-shadow:0 0 8px rgba(254,240,138,.9),0 0 14px rgba(255,255,255,.6);animation:twinkle 2.8s ease-in-out infinite}
 @keyframes twinkle{0%,100%{opacity:.3;transform:scale(.7)}50%{opacity:1;transform:scale(1.2)}}
 </style></head><body><div class="wrap">
-<div class="logo"><p class="logo-p">Pachapp</p><p class="logo-b">be nowhere</p><small>LUCKY HILL • MEPPADI • WAYANAD</small></div>
+<div class="logo"><img src="Pachapp_1.png" alt="Pachapp Pool Villa"><small>LUCKY HILL • MEPPADI • WAYANAD</small></div>
 <h1>AGENTS BOOKING FORM</h1>
 <div class="alert">Only 3 Couples or Above 8 Persons is Accepted</div>
 <label>Guest Name *</label><input id="guestName" class="glass" placeholder="Full name">
@@ -69,7 +68,7 @@ label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.7;di
 <div class="row"><strong>GRAND TOTAL</strong><strong id="grandTxt">Rs.1,600</strong></div>
 <div class="row"><span>Advance to Pay</span><strong id="advTxt" style="color:#15803d">Rs.2,000</strong></div>
 <div class="row"><span>Notes</span><span id="notesTxt">No special request</span></div>
-<div class="qr"><div><b>Scan QR • Pay advance • Enter UTR below</b></div><img src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=upi%3A%2F%2Fpay%3Fpa%3D9961917169%40ybl%26pn%3DUDAYABHANU%2520RAMACHANDRAN%26mc%3D0000%26mode%3D02%26purpose%3D00" alt="Scan to pay +91 9961917169"><div>Pay to</div><div class="qr-num">+91 9961917169</div><div style="font-size:12px;color:#475569">UDAYABHANU RAMACHANDRAN</div></div>
+<div class="qr"><div><b>Scan QR • Pay advance • Enter UTR below</b></div><img src="qr.png" alt="Scan to pay +91 9961917169"><div>Pay to</div><div class="qr-num">+91 9961917169</div></div>
 <p style="text-align:center;font-size:13px;font-weight:600">Scan QR • Pay advance • Enter UTR below</p>
 <label style="color:#475569">UTR *</label><input id="utr" class="utr" placeholder="Enter UTR / transaction reference">
 <p style="text-align:center;font-size:12px;color:#64748b">Pachapp will verify after checking bank.</p>
