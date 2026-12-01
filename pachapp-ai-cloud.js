@@ -589,6 +589,7 @@ await logChat(from, 'user', text);
       const cin = dates[0];
       const cout = dates[1] || new Date(cin.getTime()+86400000);
       mem.checkin=cin; mem.checkout=cout;
+      await saveSession(from, mem);
       const avail = await checkAvailability(cin, cout);
       if(!avail){
         await sendText(from, 'Sorry, rooms are not available for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nPlease try other dates. What dates?');
