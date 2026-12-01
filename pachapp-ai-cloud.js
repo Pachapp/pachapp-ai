@@ -631,10 +631,15 @@ await logChat(from, 'user', text);
       await sendText(from, 'Okay - ' + villa + '.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
-    if(lower.includes('book') || lower.includes('form') || lower.includes('confirm')){
-      // FIX - NEVER say AVAILABLE from old memory. No dates in THIS message = ask dates
-      await sendText(from, 'Sure. What dates are you planning? And do you want Full Villa or Rooms?');
+        if(lower.includes('book') || lower.includes('form') || lower.includes('confirm')){
+      if(mem.checkin && mem.checkout){
+        const villa2 = mem.villaType || 'Full Villa / Rooms';
+        await sendText(from, 'Yes - for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - ' + villa2 + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      } else {
+        await sendText(from, 'Sure. What dates are you planning? And do you want Full Villa or Rooms?');
+      }
       return res.sendStatus(200);
+    }
     }
     if(lower.includes('hi') || lower.includes('hello') || lower.includes('hey')){
       await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!! Welcome to Pachapp Pool Villa, Wayanad.\n\nWhat dates are you planning?');
