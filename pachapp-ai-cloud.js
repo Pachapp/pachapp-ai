@@ -584,7 +584,11 @@ await logChat(from, 'user', text);
         await sendText(from, availLine + '\n\n' + amen + '\n\nShall I send you the booking form?');
         return res.sendStatus(200);
       }
-      await sendText(from, amen + '\n\nWhat dates are you planning?');
+            if(mem.checkin && mem.checkout){
+        await sendText(from, amen + '\n\nYou asked for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - still AVAILABLE. Shall I send booking form?');
+      } else {
+        await sendText(from, amen + '\n\nWhat dates are you planning?');
+      }
       return res.sendStatus(200);
     }
     const dates = parseDates(text);
