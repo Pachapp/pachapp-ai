@@ -77,7 +77,7 @@ const GROQ_MODEL = 'openai/gpt-oss-20b';
 async function grokReply(userText, mem){
   if(!groqReady) return null;
   try{
-    const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! Your name is Hearty. When asked your name, always say: I am Hearty! the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Aim: Talking and convincing the guest and tactfully doing the business with the guest. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + ' If guest asks for photos, say you will send photos. If guest asks for availability, ask dates. Keep replies short, human, warm. Do not mention you are AI unless asked.';
+    const systemPrompt = 'You are Hearty, never use emoji, never say Hi there, always start with Hi, I am Hearty! the AI Assist of Pachapp!!!, the AI Assist of Pachapp!!! Your name is Hearty. When asked your name, always say: I am Hearty! the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Aim: Talking and convincing the guest and tactfully doing the business with the guest. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + ' If guest asks for photos, say you will send photos. If guest asks for availability, ask dates. Keep replies short, human, warm. Do not mention you are AI unless asked.';
     const r = await axios.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: systemPrompt}, {role:'user', content: userText}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
     const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
     return out ? out.trim() : null;
@@ -101,6 +101,32 @@ function parseDates(text){
   }
   if(lower.includes('tomorrow') && !lower.includes('today')){ return [tomorrow, new Date(tomorrow.getTime()+86400000)]; }
   const months = {jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3, may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7, sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11};
+  // FIX - jan1, 1jan, jan-1, jan1 2025 - month and number stuck together
+  const monthNames = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+  const reStuck1 = new RegExp('(' + monthNames + ')\\s*[- ]?\\s*(\\d{1,2})(?:\\s*(\\d{4}))?', 'gi');
+  const reStuck2 = new RegExp('(\\d{1,2})\\s*[- ]?\\s*(' + monthNames + ')(?:\\s*(\\d{4}))?', 'gi');
+  let mm;
+  while((mm=reStuck1.exec(lower))!==null){
+    const mo = months[mm[1].slice(0,3).toLowerCase()] ?? months[mm[1].toLowerCase()];
+    if(mo===undefined) continue;
+    const d = parseInt(mm[2],10);
+    const y = mm[3] ? parseInt(mm[3],10) : new Date().getFullYear();
+    if(d<1||d>31) continue;
+    let dt = new Date(y,mo,d);
+    if(!mm[3] && dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1);
+    // avoid duplicate - will be checked later by dates array
+    if(!dates.find(x=>x.getTime()===dt.getTime())) dates.push(dt);
+  }
+  while((mm=reStuck2.exec(lower))!==null){
+    const mo = months[mm[2].slice(0,3).toLowerCase()] ?? months[mm[2].toLowerCase()];
+    if(mo===undefined) continue;
+    const d = parseInt(mm[1],10);
+    const y = mm[3] ? parseInt(mm[3],10) : new Date().getFullYear();
+    if(d<1||d>31) continue;
+    let dt = new Date(y,mo,d);
+    if(!mm[3] && dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1);
+    if(!dates.find(x=>x.getTime()===dt.getTime())) dates.push(dt);
+  }
   const dates = [];
   const re1 = /(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})/g;
   let m;
@@ -486,6 +512,13 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!! Welcome to Pachapp Pool Villa, Wayanad.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
+    // FIX - Month + Year but no day - e.g. jan 2026 - ask for exact day, do NOT fall to generic Grok
+    const monthYearMatch = lower.match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s*(2025|2026|2027)/);
+    if(monthYearMatch && dates.length===0){
+      const monthWord = monthYearMatch[0];
+      await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!!\n\nWhat exact dates in ' + monthWord + ' are you planning? Please give day - e.g. Jan 5 to Jan 7.');
+      return res.sendStatus(200);
+    }
     // Grok for relaxed human guest conversation - only for guest mode, not agent mode
     const grokOut = await grokReply(text, mem);
     if(grokOut){
@@ -503,6 +536,6 @@ app.get('/webhook', (req,res)=>{
   return res.sendStatus(403);
 });
 
-app.get('/', (req,res)=> res.send('Pachapp AI Live - V54 MERGED - No Yesterday AVAILABLE - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
+app.get('/', (req,res)=> res.send('Pachapp AI Live - V55 MERGED - jan1 Fix + No Generic Grok - No Yesterday AVAILABLE - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
