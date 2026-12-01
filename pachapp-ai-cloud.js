@@ -87,7 +87,74 @@ async function grokReply(userText, mem){
 // ===== MEMORY =====
 const memory = {};
 function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0}; return memory[phone]; }
+// ===== STEP 2 - AIRTABLE MEMORY - ADDITIVE ONLY, OLD CODE KEPT =====
+const BOTMEMORY_TABLE = 'BotMemory';
+const BOTCHATLOG_TABLE = 'BotChatLog';
 
+// Load session from Airtable, fallback to old RAM memory if Airtable fails
+async function loadSession(phone){
+  let mem = getMem(phone);
+  try{
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTMEMORY_TABLE);
+    const res = await 【entity-axios¦canonical_name=axios】.get(url, {headers:{Authorization:'Bearer '+AIRTABLE_TOKEN}, params:{filterByFormula:"{Phone}='"+String(phone).replace(/'/g,"\\'")+"'", maxRecords:1}});
+    const rec = (res.data.records||[])[0];
+    if(rec){
+      const f = rec.fields||{};
+      mem._recordId = rec.id;
+      if(f.Checkin) mem.checkin = new Date(f.Checkin+'T00:00:00');
+      if(f.Checkout) mem.checkout = new Date(f.Checkout+'T00:00:00');
+      if(f.VillaType) mem.villaType = f.VillaType;
+      if(f.Adults) mem.adults = Number(f.Adults);
+      if(f.Couples) mem.couples = Number(f.Couples);
+      if(f.Name) mem.guestName = f.Name;
+      if(f.Step) mem.step = f.Step;
+    }
+  }catch(e){ console.log('BotMemory LOAD fail, using old RAM: '+e.message); }
+  return mem;
+}
+
+async function saveSession(phone, mem){
+  memory[phone]=mem;
+  try{
+    const fields = {
+      Phone: String(phone),
+      Checkin: mem.checkin ? mem.checkin.toISOString().slice(0,10) : undefined,
+      Checkout: mem.checkout ? mem.checkout.toISOString().slice(0,10) : undefined,
+      VillaType: mem.villaType || undefined,
+      Adults: mem.adults || undefined,
+      Couples: mem.couples || undefined,
+      Name: mem.guestName || undefined,
+      Step: mem.step || 'ask-next',
+      UpdatedAt: new Date().toISOString()
+    };
+    Object.keys(fields).forEach(k=> fields[k]===undefined && delete fields[k]);
+    const base = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTMEMORY_TABLE);
+    const headers = {Authorization:'Bearer '+AIRTABLE_TOKEN, 'Content-Type':'application/json'};
+    if(mem._recordId){
+      await 【entity-axios¦canonical_name=axios】.patch(base, {records:[{id:mem._recordId, fields}]}, {headers});
+    } else {
+      const r = await 【entity-axios¦canonical_name=axios】.post(base, {records:[{fields}]}, {headers});
+      if(r.data.records && r.data.records[0]) mem._recordId = r.data.records[0].id;
+    }
+  }catch(e){ console.log('BotMemory SAVE fail: '+JSON.stringify(e.response?e.response.data:e.message)); }
+}
+
+async function logChat(phone, role, text){
+  if(!text) return;
+  try{
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTCHATLOG_TABLE);
+    await 【entity-axios¦canonical_name=axios】.post(url, {records:[{fields:{Phone:String(phone), Role:role, Text:String(text).slice(0,2000), Time:new Date().toISOString()}}]}, {headers:{Authorization:'Bearer '+AIRTABLE_TOKEN, 'Content-Type':'application/json'}});
+  }catch(e){ console.log('ChatLog fail: '+e.message); }
+}
+
+async function getChatHistory(phone, limit=20){
+  try{
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(BOTCHATLOG_TABLE);
+    const res = await axios.get(url, {headers:{Authorization:'Bearer '+AIRTABLE_TOKEN}, params:{filterByFormula:"{Phone}='"+String(phone).replace(/'/g,"\\'")+"'", sort:[{field:'Time', direction:'desc'}], maxRecords:limit}});
+    return (res.data.records||[]).reverse().map(r=> (r.fields.Role||'user')+': '+(r.fields.Text||'')).join('\n');
+  }catch(e){ return ''; }
+}
+// ===== END STEP 2 =====
 // ===== DATES =====
 function parseDates(text){
   const lower = text.toLowerCase();
