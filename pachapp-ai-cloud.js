@@ -2,6 +2,8 @@ const express = require('express');
 const axios = require('axios');
 const app = express();
 app.use(express.json());
+// DEDUP - Stop Meta retry sending same message again at different times
+const seenMsgIds = new Set();
 app.use(express.static(__dirname));
 // CORS - Allow Agent Form preview (file/container) to save to Render Airtable - Fixes Safari "Load failed"
 app.use((req,res,next)=>{
@@ -370,6 +372,10 @@ app.post('/webhook', async (req,res)=>{
     const entry = req.body.entry && req.body.entry[0] && req.body.entry[0].changes && req.body.entry[0].changes[0] && req.body.entry[0].changes[0].value;
     const msg = entry && entry.messages && entry.messages[0];
     if(!msg || msg.type!=='text'){ return res.sendStatus(200); }
+    // DEDUP - If Meta re-sends same message id, ignore it - stops answers at different times with no new question
+    const mid = msg.id || '';
+    if(mid && seenMsgIds.has(mid)){ console.log('DEDUP - duplicate msg id ignored: ' + mid); return res.sendStatus(200); }
+    if(mid){ seenMsgIds.add(mid); setTimeout(()=>seenMsgIds.delete(mid), 10*60*1000); }
     const from = msg.from;
     const text = msg.text.body.trim();
     const lower = text.toLowerCase();
@@ -379,7 +385,7 @@ app.post('/webhook', async (req,res)=>{
     const talkOwner = (lower.includes('talk') || lower.includes('speak')) && (lower.includes('owner') || lower.includes('host') || lower.includes('uday'));
     const hostAvailable = lower.includes('host') && lower.includes('available');
     if(talkOwner || hostAvailable){
-      await sendText(from, 'Of course, yes. When I stop, Uday will start.');
+      await sendText(from, 'Of course, yes. When I stop, Uday starts.');
       return res.sendStatus(200);
     }
     // Detect group: WhatsApp group messages have different context - use hint if present
@@ -483,7 +489,7 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
     if(lower.includes('hi') || lower.includes('hello') || lower.includes('hey')){
-      await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!! Hi, I am Hearty! the AI Assist of Pachapp!!! Welcome to Pachapp Pool Villa, Wayanad.\n\nWhat dates are you planning?');
+      await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!! Welcome to Pachapp Pool Villa, Wayanad.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
     // Grok for relaxed human guest conversation - only for guest mode, not agent mode
@@ -503,6 +509,6 @@ app.get('/webhook', (req,res)=>{
   return res.sendStatus(403);
 });
 
-app.get('/', (req,res)=> res.send('Pachapp AI Live - V50 MERGED - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
+app.get('/', (req,res)=> res.send('Pachapp AI Live - V53 MERGED - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
