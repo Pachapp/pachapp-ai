@@ -599,7 +599,18 @@ await logChat(from, 'user', text);
         return res.sendStatus(200);
       }
             let villa = '';
-          if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa') || lower.includes('room')){
+                if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa')) villa='Full Villa';
+      else if(lower.includes('room')) villa='Rooms';
+      mem.villaType = villa;
+      await saveSession(from, mem);
+      if(villa){
+        await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - ' + villa + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+        return res.sendStatus(200);
+      }      
+      await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nDo you want Full Villa or Rooms?');
+      return res.sendStatus(200);
+    }
+        if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa') || lower.includes('room')){
       let villa='Rooms';
       if(lower.includes('full') || lower.includes('villa')) villa='Full Villa';
       mem.villaType=villa;
@@ -616,11 +627,6 @@ await logChat(from, 'user', text);
       await sendText(from, 'Okay - ' + villa + '.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
-      }
-      await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nDo you want Full Villa or Rooms?');
-      return res.sendStatus(200);
-    }
-    
     if(lower.includes('book') || lower.includes('form') || lower.includes('confirm')){
       // FIX - NEVER say AVAILABLE from old memory. No dates in THIS message = ask dates
       await sendText(from, 'Sure. What dates are you planning? And do you want Full Villa or Rooms?');
