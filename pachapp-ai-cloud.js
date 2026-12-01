@@ -599,13 +599,23 @@ await logChat(from, 'user', text);
         return res.sendStatus(200);
       }
             let villa = '';
-      if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa')) villa='Full Villa';
-      else if(lower.includes('room')) villa='Rooms';
-      mem.villaType = villa;
+          if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa') || lower.includes('room')){
+      let villa='Rooms';
+      if(lower.includes('full') || lower.includes('villa')) villa='Full Villa';
+      mem.villaType=villa;
       await saveSession(from, mem);
-      if(villa){
-        await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - ' + villa + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      if(mem.checkin && mem.checkout){
+        const avail2 = await checkAvailability(mem.checkin, mem.checkout);
+        if(avail2){
+          await sendText(from, 'AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - ' + villa + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+        } else {
+          await sendText(from, 'Sorry, rooms are not available for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + '.\n\nPlease try other dates. What dates?');
+        }
         return res.sendStatus(200);
+      }
+      await sendText(from, 'Okay - ' + villa + '.\n\nWhat dates are you planning?');
+      return res.sendStatus(200);
+    }
       }
       await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nDo you want Full Villa or Rooms?');
       return res.sendStatus(200);
