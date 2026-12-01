@@ -56,8 +56,8 @@ const CHECKIN = '2 PM';
 const CHECKOUT = '12 PM';
 const MAX_GUESTS = 'Max 20 guests for Full Villa';
 const ROOMS_INFO = '4 rooms, all King size beds, each room has attached bathroom, total 7 bathrooms. Bed linen, towels, toiletries provided. Extra mattress / extra person charge applies.';
-const FACILITIES = 'Wi-Fi, CCTV, TV, Hot water, Filtered water, Free and Paid Breakfast / Dinner, Pet friendly (Rs 1000 pet charge), Free parking for 6 cars, Private Kitchen with stove, fridge, utensils, kettle (kettle in kitchen, not in room), Inverter for power backup, First aid kit, Fire extinguisher, Caretaker on call 24 hours, Housekeeping / Cleaning if asked';
-const ACTIVITIES = 'Library (books inside villa), Art Gallery (Photography inside villa), Meeting hall inside villa for 20-40 people, Swimming pool, Pool Jacuzzi in pool';
+const FACILITIES = 'Karaoke, Wi-Fi, CCTV, TV, Hot water, Filtered water, Free and Paid Breakfast / Dinner, Pet friendly (Rs 1000 pet charge), Free parking for 6 cars, Private Kitchen with stove, fridge, utensils, kettle (kettle in kitchen, not in room), Inverter for power backup, First aid kit, Fire extinguisher, Caretaker on call 24 hours, Housekeeping / Cleaning if asked';
+const ACTIVITIES = 'Karaoke, Library (books inside villa), Art Gallery (Photography inside villa), Meeting hall inside villa for 20-40 people, Swimming pool, Pool Jacuzzi in pool';
 const GAMES = 'Chess, Ludo, Snake and ladder, Carrom board, Badminton, Jumping rope';
 const FOOD_INFO = 'Breakfast Free for Full Villa only. Dinner Paid Rs 250. Tea / Coffee Free and Paid options. Kettle in kitchen, not in room.';
 const POOL_INFO = 'Pool Private, Depth 120 cm, Kids allowed with adult, Pool towels not provided, Pool Jacuzzi in pool, Working Yes. Pool: 8 AM to 11 PM. Please always enquire with the staff in charge.';
@@ -65,7 +65,7 @@ const PAID_BARBECUE = 'Barbecue - Free for self use, Rs 250 for staff assistance
 const PAID_CAMPFIRE = 'Campfire - Rs 500.';
 const MUSIC_RENT = 'Music instruments on Rent - Keyboard (Thomman 88 keys): Rs 2000, Roland rhythm pad: Rs 1000, Guitar (Washburn electric): Rs 1000, Tabla: Rs 1000.';
 const TIMINGS = 'Starting time - Pool: 8 AM, Campfire: 7 PM, Music: 7 PM. Closing time - Pool: 11 PM, Music: 11 PM, Campfire: 11 PM, Grill: 11 PM. Swimming pool - please always enquire with the staff in charge.';
-const RULES = 'Smoking allowed, but drinks and smokes not allowed in music rooms. Alcohol allowed. Party / DJ allowed, Music till 11 PM. Early check-in / Late check-out charge applies.';
+const RULES = 'Smoking allowed, but drinks and smokes not allowed in music rooms. Alcohol allowed. No DJ / Party music - we do not play or arrange any DJ. Music till 11 PM. Early check-in / Late check-out charge applies.';
 const PIN_POINTS = '20% Advance mandatory. Advance is not refundable. Balance payments at check-in time. Please show your valid ID at arrival. Diseased are not allowed in the pool. No Outdoor Activities in bad weather.';
 const NEARBY = 'All nearby within 2 km. Tea plantation view Yes, Mountain view Yes.';
 const AMENITIES_SUMMARY = 'Pachapp Pool Villa - Wayanad\n\nArrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n\n' + MAX_GUESTS + '\n' + ROOMS_INFO + '\n\nFacilities: ' + FACILITIES + '\n\nActivities: ' + ACTIVITIES + '\n\nGames: ' + GAMES + '\n\nFood: ' + FOOD_INFO + '\n\nPool: ' + POOL_INFO + '\n\nPaid Activities: ' + PAID_BARBECUE + ' ' + PAID_CAMPFIRE + '\n\n' + MUSIC_RENT + '\n\nTimings: ' + TIMINGS + '\n\nRules: ' + RULES + '\n\nNearby: ' + NEARBY + '\n\nImportant: ' + PIN_POINTS;
@@ -192,6 +192,9 @@ function getAmenitiesAnswer(text){
   if(t.includes('pet') || t.includes('dog')) return 'Pet friendly (Rs 1000 pet charge).';
   if(t.includes('barbecue') || t.includes('bbq') || t.includes('grill')) return PAID_BARBECUE;
   if(t.includes('campfire') || t.includes('camp fire') || t.includes('bonfire')) return PAID_CAMPFIRE + ' Campfire time: 7 PM to 11 PM.';
+  if(t.includes('live music')) return 'if the owner is there he will be playing his own live Music albums';
+  if(t.includes('karaoke')) return 'Karaoke available.';
+  if(t.includes('dj') || t.includes('party music') || t.includes('party')) return 'No DJ / Party music - we do not play or arrange any DJ. But Karaoke is available. And if the owner is there he will be playing his own live Music albums.';
   if(t.includes('music') || t.includes('keyboard') || t.includes('guitar') || t.includes('tabla') || t.includes('instrument') || t.includes('roland')) return MUSIC_RENT + ' Music time: 7 PM to 11 PM.';
   if(t.includes('timing') || t.includes('time') || t.includes('open') || t.includes('close') || t.includes('start')) return TIMINGS;
   if(t.includes('checkin') || t.includes('check-in') || t.includes('arrival') || t.includes('check in')) return 'Arrival / Check-in time: ' + CHECKIN + '.';
@@ -352,7 +355,7 @@ async function handleAgentMessage(from, text, isGroup){
   // CORRECTION 3 - Private DM only: send to 'from' (agent personal number), never to group ID.
   // NEW FORMAT from user: DM - CHECK IN ... CHECK OUT ... 4 bedroom ... Shall I send you the booking form?
     // GROUP AGENTS: Per head 800 with breakfast FIXED for ALL YEAR - No seasonal change. Booking form link in EVERY group answer.
-  const reply = 'DM - CHECK IN ' + fmt(cin) + '\\nCHECK OUT ' + fmt(cout) + '\\n4 bedroom private pool property available per head 800 with breakfast - ' + (paxStr ? paxStr + ' - ' : '') + '\\nBooking form: ' + AGENT_BOOKING_FORM;
+  const reply = 'DM - CHECK IN ' + fmt(cin) + ' - CHECK OUT ' + fmt(cout) + ' - 4 bedroom private pool property available per head 800 with breakfast - ' + (paxStr ? paxStr + ' - ' : '') + 'Booking form: ' + AGENT_BOOKING_FORM;
   await sendText(from, reply);
 }
 
@@ -539,6 +542,6 @@ app.get('/webhook', (req,res)=>{
   return res.sendStatus(403);
 });
 
-app.get('/', (req,res)=> res.send('Pachapp AI Live - V56 MERGED - Dates Crash Fixed + Agent Members - jan1 Fix + No Generic Grok - No Yesterday AVAILABLE - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
+app.get('/', (req,res)=> res.send('Pachapp AI Live - V57 MERGED - No DM Newline + Karaoke + No DJ - Dates Crash Fixed + Agent Members - jan1 Fix + No Generic Grok - No Yesterday AVAILABLE - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
