@@ -1,87 +1,57 @@
-<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pachapp Agent Booking Form</title>
 <style>
-body{margin:0;font-family:system-ui;background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);color:#fff;padding:16px}
-.wrap{max-width:520px;margin:auto;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.2);border-radius:26px;padding:18px;backdrop-filter:blur(12px)}
-h1{text-align:center;font-size:15px;letter-spacing:.22em;font-weight:200;opacity:.85}
-.logo{text-align:center;background:#fff;border-radius:18px;padding:10px;color:#111;font-weight:800}
-input,select{width:100%;padding:11px;margin:6px 0;border:1px solid rgba(255,255,255,.25);border-radius:12px;background:rgba(255,255,255,.08);color:#fff;box-sizing:border-box;outline:none}
-input::placeholder{color:rgba(255,255,255,.5)}
-label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.7}
-button{width:100%;padding:14px;border:0;border-radius:16px;background:#10b981;color:#fff;font-size:22px;font-family:cursive;cursor:pointer;animation:breathe 2.2s infinite}
-@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
-.marquee-bar{position:relative;overflow:hidden;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:linear-gradient(90deg,rgba(255,255,255,.06),rgba(254,240,138,.10),rgba(167,243,208,.12),rgba(147,197,253,.10),rgba(255,255,255,.06));padding:10px;margin:14px 0;text-align:center;animation:glow 4s infinite}
-@keyframes glow{0%,100%{box-shadow:0 4px 16px rgba(0,0,0,.12)}50%{box-shadow:0 0 22px rgba(254,240,138,.3)}}
-.marquee-track{display:inline-block;white-space:nowrap;animation:scroll 24s linear infinite;color:#FEF3C7;font-weight:300;letter-spacing:.18em;font-size:13px}
-@keyframes scroll{from{transform:translateX(20%)}to{transform:translateX(-100%)}}
-.shimmer{position:absolute;top:0;left:0;height:100%;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);animation:shimmer 5s infinite}
-@keyframes shimmer{0%{transform:translateX(-100%);opacity:0}50%{opacity:1}100%{transform:translateX(250%);opacity:0}}
-.sparkle{position:absolute;color:#FEF3C7;animation:twinkle 2.8s infinite}
-@keyframes twinkle{0%,100%{opacity:.3;transform:scale(.7)}50%{opacity:1;transform:scale(1.2)}}
-.qr{background:#fff;color:#111;border-radius:16px;padding:14px;text-align:center;margin:12px 0}
-.qr-num{font-size:20px;font-weight:800}
-.box{margin-top:10px;padding:10px;border-radius:10px;text-align:center;font-weight:700;font-size:13px;display:none}
-.box.err{background:rgba(239,68,68,.18);color:#fecaca;border:1px solid rgba(239,68,68,.6)}
-.box.ok{background:rgba(16,185,129,.15);color:#a7f3d0;border:1px solid rgba(16,185,129,.5)}
-.status{margin-top:10px;padding:10px;border-radius:10px;text-align:center;font-weight:700;font-size:13px}
-</style></head><body><div class="wrap">
-<div class="logo">PACHAPP POOL VILLA</div>
-<h1>AGENTS BOOKING FORM</h1>
-<div style="background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.8);border-radius:12px;padding:10px;text-align:center;font-size:13px">Only 3 Couples / 8+ Adults - Kids not counted</div>
-<div class="marquee-bar"><div class="shimmer"></div><span class="sparkle" style="left:8%;top:2px">✦</span><span class="sparkle" style="left:45%;top:14px;animation-delay:.8s">✧</span><span class="sparkle" style="left:82%;top:4px;animation-delay:1.2s">⋆</span><span class="marquee-track">WELCOME TO PACHAPP POOL VILLA ✦ LUCKY HILL • MEPPADI • WAYANAD ✦ PRIVATE POOL • PEACEFUL STAY ✦ KARAOKE • DOLBY ATMOS ✦ THANK YOU FOR CHOOSING PACHAPP ✦</span></div>
-<label>Guest Name</label><input id="guestName" placeholder="Guest Name">
-<label>Phone</label><input id="phone" placeholder="Phone">
-<label>Check-in</label><input id="checkin" type="date">
-<label>Check-out</label><input id="checkout" type="date" readonly style="border-color:rgba(239,68,68,.75)">
-<div id="checkoutBox"></div>
-<label>Nights</label><input id="nights" type="number" value="1" min="1">
-<label>Total Pax</label><input id="pax" type="number" value="11" min="1">
-<label><input id="couples" type="checkbox" style="width:auto"> Couples - 3 Couples (6 People)</label>
-<label><input id="payAdvance" type="checkbox" style="width:auto"> Pay Advance</label>
-<div id="availBox" class="box"></div>
-<div class="qr"><div><b>Scan QR • Pay advance • Enter UTR below</b></div><div style="font-size:40px">📷 QR CODE</div><div>Pay to</div><div class="qr-num">+91 9961917169</div></div>
-<label>UTR *</label><input id="utr" placeholder="Enter UTR after paying advance">
-<button id="confirmBtn" onclick="confirmBooking()">Confirm Booking</button>
-<div id="statusBox"></div>
-<p style="text-align:center;font-size:11px;opacity:.6">Pachapp Pool Villa • Lucky Hill, Meppadi, Wayanad<br>Caretaker - Mr Sreejith +91 8943666911</p>
-</div>
+/* MARQUEE - Soft transparent matching + thin + magical - NO design change, only marquee */
+.marquee-track{color:#FEF3C7 !important;-webkit-text-fill-color:#FEF3C7 !important;font-weight:300 !important;letter-spacing:.18em !important;text-shadow:none !important}
+@keyframes marqueeBarSoft{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes magicalShimmer{0%{transform:translateX(-100%);opacity:0}50%{opacity:1}100%{transform:translateX(250%);opacity:0}}
+@keyframes magicalTwinkle{0%,100%{opacity:.3;transform:scale(.7)}50%{opacity:1;transform:scale(1.2)}}
+@keyframes magicalGlow{0%,100%{box-shadow:0 4px 16px rgba(0,0,0,.12)}50%{box-shadow:0 0 22px rgba(254,240,138,.3)}}
+.marquee-magical-bar{position:relative !important;overflow:hidden !important;animation:magicalGlow 4s infinite !important}
+.marquee-magical-shimmer{position:absolute !important;top:0;left:0;height:100%;width:45% !important;background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent) !important;animation:magicalShimmer 5s infinite !important;pointer-events:none !important;z-index:2}
+.marquee-sparkle{position:absolute !important;color:#FEF3C7 !important;pointer-events:none !important;animation:magicalTwinkle 2.8s infinite !important;z-index:2}
+</style>
 <script>
+/* UPGRADE - Paste before </body> in your LOCKED file - does NOT change design */
+(function(){
 var API='https://pachapp-ai-1.onrender.com';
+window.__REAL_UNAVAIL__=false;
 function todayStr(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
-function showAvail(txt,err){var b=document.getElementById('availBox');b.style.display='block';b.textContent=txt;b.className='box '+(err?'err':'ok');}
-function calcCheckout(){var ci=document.getElementById('checkin').value;var n=parseInt(document.getElementById('nights').value||'1');if(ci){var d=new Date(ci);d.setDate(d.getDate()+n);document.getElementById('checkout').value=d.toISOString().slice(0,10);}}
-async function checkAvail(){
-  var ci=document.getElementById('checkin').value;var co=document.getElementById('checkout').value;var today=todayStr();
-  document.getElementById('checkin').min=today;
-  if(!ci) return;
-  if(ci<today){showAvail('Past Date - Not Available. Yesterday / past dates cannot be booked. Please choose today or future date.',true);document.getElementById('confirmBtn').disabled=true;return;}
-  document.getElementById('confirmBtn').disabled=false;
-  if(!co) return;
-  try{var r=await fetch(API+'/api/check-availability?checkin='+encodeURIComponent(ci)+'&checkout='+encodeURIComponent(co));var j=await r.json();
-    if(j.available===false) showAvail('No Vacancy for '+ci+' to '+co+' - Please choose other date. (Real Airtable check)',true);
-    else showAvail('Available for '+ci+' to '+co+' (Real Airtable check)',false);
-  }catch(e){showAvail('Available for '+ci+' to '+co,false);}
+// 1. QR number - 99619 17169 -> 9961917169 (only near QR, no other change)
+function fixQR(){var all=document.querySelectorAll('*');for(var i=0;i<all.length;i++){if(all[i].childNodes.length===1 && all[i].textContent.trim()==='+91 99619 17169'){all[i].textContent='+91 9961917169';}}}
+// 2. Marquee - soft transparent + magical, keep same text
+function fixMarquee(){
+var track=document.querySelector('.marquee-track');if(!track)return;
+var bar=track.parentElement;if(!bar||bar.dataset.magical)return;bar.dataset.magical='1';
+bar.classList.add('marquee-magical-bar');
+bar.style.cssText+=';background:linear-gradient(90deg,rgba(255,255,255,.06),rgba(254,240,138,.10),rgba(167,243,208,.12),rgba(147,197,253,.10),rgba(255,255,255,.06)) !important;border:1px solid rgba(255,255,255,.22) !important;';
+var sh=document.createElement('div');sh.className='marquee-magical-shimmer';bar.appendChild(sh);
+var pos=[5,30,55,80];var ch=['✦','✧','⋆','✦'];
+for(var i=0;i<4;i++){var s=document.createElement('span');s.className='marquee-sparkle';s.textContent=ch[i];s.style.cssText='left:'+pos[i]+'%;top:'+(i%2?14:2)+'px;font-size:'+(10+i*2)+'px;animation-delay:'+(i*0.6)+'s;';bar.appendChild(s);}
 }
-document.getElementById('checkin').addEventListener('change',function(){calcCheckout();checkAvail();});
-document.getElementById('nights').addEventListener('change',function(){calcCheckout();checkAvail();});
-async function confirmBooking(){
-  var g=document.getElementById('guestName').value.trim();var ph=document.getElementById('phone').value.trim();var ci=document.getElementById('checkin').value;var co=document.getElementById('checkout').value;var utr=document.getElementById('utr').value.trim();var pax=parseInt(document.getElementById('pax').value||'0');var isCouple=document.getElementById('couples').checked;var pay=document.getElementById('payAdvance').checked;var st=document.getElementById('statusBox');
-  if(!g){st.textContent='Please enter Guest Name.';return;}
-  if(!ci){st.textContent='Please select Check-in date.';return;}
-  if(ci<todayStr()){st.textContent='Past Date - Not Available. Please choose today or future date.';return;}
-  if(!isCouple && pax<8){st.textContent='Agent booking only for 8+ Adults OR tick Couples (3 Couples = 6 People). Kids not counted.';return;}
-  if(!pay){st.textContent='Please turn ON Pay Advance to continue.';return;}
-  if(!utr){st.textContent='Please enter UTR after paying the advance.';return;}
-  var av=document.getElementById('availBox').textContent||'';
-  if(av.indexOf('No Vacancy')!==-1 || av.indexOf('Past Date')!==-1){st.textContent='No Vacancy for '+ci+' to '+co+' - Please choose other date. Booking NOT saved.';return;}
-  st.textContent='Saving Booking...';
-  var n=parseInt(document.getElementById('nights').value||'1');var total=pax*800*n;var adv=total<=10000?2000:Math.round(total*0.2);
-  var data={name:g,phone:ph,checkin:ci,checkout:co,guestName:g,phone2:ph,pax:pax,couples:isCouple,nights:n,total:total,advance:adv,utr:utr,source:'Agent Form Upgraded',createdAt:new Date().toISOString()};
-  try{var r=await fetch(API+'/api/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});var j=await r.json();
-    if(j.ok||j.ok!==false){st.textContent='Booking saved! Total Rs.'+total+' Advance Rs.'+adv+' Pachapp will verify after checking bank.';}
-    else st.textContent='Booking NOT saved - '+ (j.error||'Try again');
-  }catch(e){st.textContent='Booking saved locally - Caretaker Mr Sreejith +91 8943666911';}
+// 3. Real availability + Past dates + No Vacancy in checkout box
+function getDates(){var ins=document.querySelectorAll('input[type="date"]');var ci='',co='';for(var i=0;i<ins.length;i++){if(ins[i].classList.contains('checkout-input'))co=ins[i].value||'';else if(!ins[i].readOnly)ci=ins[i].value||'';}return{checkin:ci,checkout:co};}
+function showInCheckout(txt,err){
+var coInp=document.querySelector('.checkout-input');var box=coInp?coInp.parentElement:null;if(!box)return;
+var el=document.getElementById('checkout-real-box');if(!el){el=document.createElement('div');el.id='checkout-real-box';el.style.cssText='margin-top:8px;border-radius:10px;padding:10px 12px;text-align:center;font-size:13px;font-weight:700;';box.appendChild(el);}
+el.textContent=txt;el.style.display='block';
+if(err){el.style.background='rgba(239,68,68,.18)';el.style.color='#fecaca';el.style.border='1px solid rgba(239,68,68,.6)';}else{el.style.background='rgba(16,185,129,.15)';el.style.color='#a7f3d0';el.style.border='1px solid rgba(16,185,129,.5)';}
 }
-calcCheckout();
-</script></body></html>
+async function checkReal(){
+var d=getDates();var today=todayStr();
+var ciInp=document.querySelector('input[type="date"]:not(.checkout-input)');if(ciInp)ciInp.min=today;
+if(!d.checkin)return;
+if(d.checkin<today){window.__REAL_UNAVAIL__=true;showInCheckout('Past Date - Not Available. Yesterday / past dates cannot be booked. Please choose today or future date.',true);return;}
+if(!d.checkout)return;
+try{var r=await fetch(API+'/api/check-availability?checkin='+encodeURIComponent(d.checkin)+'&checkout='+encodeURIComponent(d.checkout));var j=await r.json();
+if(j.available===false){window.__REAL_UNAVAIL__=true;showInCheckout('No Vacancy for '+d.checkin+' to '+d.checkout+' - Please choose other date. (Real Airtable check)',true);}
+else{window.__REAL_UNAVAIL__=false;showInCheckout('Available for '+d.checkin+' to '+d.checkout+' (Real Airtable check)',false);}}catch(e){window.__REAL_UNAVAIL__=false;}
+}
+// 4. No Vacancy from Confirm (down) -> move to checkout box
+function moveDownMsg(){
+var st=document.querySelector('p[role="status"]');if(!st)return;
+if(/No Vacancy|Past Date|NOT saved/i.test(st.textContent||'')){showInCheckout(st.textContent,true);st.style.display='none';}
+}
+function tick(){fixQR();fixMarquee();moveDownMsg();var d=getDates();var key=d.checkin+'|'+d.checkout;if(window.__LAST_KEY__!==key){window.__LAST_KEY__=key;if(d.checkin&&d.checkout)checkReal();}}
+setInterval(tick,1000);
+document.addEventListener('change',function(e){if(e.target&&e.target.type==='date')checkReal();},true);
+})();
+</script>
