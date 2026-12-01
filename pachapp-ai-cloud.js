@@ -598,10 +598,10 @@ await logChat(from, 'user', text);
         await sendText(from, 'Sorry, rooms are not available for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nPlease try other dates. What dates?');
         return res.sendStatus(200);
       }
-      let villa = mem.villaType || '';
+            let villa = '';
       if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa')) villa='Full Villa';
       else if(lower.includes('room')) villa='Rooms';
-      if(villa) mem.villaType=villa;
+      mem.villaType = villa;
       await saveSession(from, mem);
       if(villa){
         await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - ' + villa + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
