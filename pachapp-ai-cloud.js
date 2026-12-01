@@ -600,6 +600,7 @@ await logChat(from, 'user', text);
       if(lower.includes('full villa') || lower.includes('full') || lower.includes('villa')) villa='Full Villa';
       else if(lower.includes('room')) villa='Rooms';
       if(villa) mem.villaType=villa;
+      await saveSession(from, mem);
       if(villa){
         await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - ' + villa + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
         return res.sendStatus(200);
@@ -611,6 +612,7 @@ await logChat(from, 'user', text);
       let villa='Rooms';
       if(lower.includes('full') || lower.includes('villa')) villa='Full Villa';
       mem.villaType=villa;
+      await saveSession(from, mem);
       // FIX - NEVER say AVAILABLE from yesterday / old memory. No dates in THIS message = ask dates, do NOT invent AVAILABLE
       await sendText(from, 'Okay - ' + villa + '.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
