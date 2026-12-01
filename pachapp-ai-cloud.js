@@ -493,13 +493,19 @@ app.post('/webhook', async (req,res)=>{
   try{
     const entry = req.body.entry && req.body.entry[0] && req.body.entry[0].changes && req.body.entry[0].changes[0] && req.body.entry[0].changes[0].value;
     const msg = entry && entry.messages && entry.messages[0];
-    if(!msg || msg.type!=='text'){ return res.sendStatus(200); }
+       if(!msg || (msg.type!=='text' && msg.type!=='audio')){ return res.sendStatus(200); }
     // DEDUP - If Meta re-sends same message id, ignore it - stops answers at different times with no new question
     const mid = msg.id || '';
     if(mid && seenMsgIds.has(mid)){ console.log('DEDUP - duplicate msg id ignored: ' + mid); return res.sendStatus(200); }
     if(mid){ seenMsgIds.add(mid); setTimeout(()=>seenMsgIds.delete(mid), 10*60*1000); }
     const from = msg.from;
-    const text = msg.text.body.trim();
+    let text = '';
+    if(msg.type==='audio'){
+      text = await transcribeVoice(msg.audio.id);
+      if(!text){ await sendText(from, 'Sorry, I could not hear voice clearly. Please type your message.'); return res.sendStatus(200); }
+    } else {
+      text = msg.text.body.trim();
+    }
     const lower = text.toLowerCase();
     const mem = await loadSession(from);
 await logChat(from, 'user', text);
