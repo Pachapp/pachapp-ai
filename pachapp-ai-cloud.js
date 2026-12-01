@@ -46,7 +46,7 @@ const GITHUB_BASE = 'https://raw.githubusercontent.com/Pachapp/pachapp-ai/main/'
 const BOOKING_FORM = 'https://pachapp-ai-1.onrender.com/booking-form.html';
 const AGENT_BOOKING_FORM = 'https://pachapp-ai-1.onrender.com/booking-form-agent.html';
 const WEBSITE = 'https://www.pachapp.green';
-const QR_HELP_PHONE = '+91 99619 17169';
+const QR_HELP_PHONE = '+91 8943666911'; // Caretaker Mr Sreejith - NEVER use old number;
 const QR_HELP_TEXT = 'If international payment stuck with QR code, WhatsApp / Call ' + QR_HELP_PHONE;
 
 const FIRST_PHOTOS = [GITHUB_BASE + 'room1.jpg', GITHUB_BASE + 'outdoor1.jpg', GITHUB_BASE + 'pool1.jpg'];
@@ -186,9 +186,12 @@ async function sendImage(to, link, caption){
 // ===== AMENITIES - RULE BASED - KEPT EXACTLY =====
 function getAmenitiesAnswer(text){
   const t = text.toLowerCase();
+  if(t.includes('website') || t.includes('web site')) return 'www.pachapp.green';
+  if((t.includes('who') && (t.includes('owner') || t.includes('host')))) return 'Mr Uday Hue, Reshma Uday, and Sarwaswa Uday.';
   if(t.includes('pool') || t.includes('swim')) return POOL_INFO;
   if(t.includes('breakfast') || t.includes('food') || t.includes('dinner') || t.includes('eat')) return FOOD_INFO;
   if(t.includes('parking') || t.includes('car')) return 'Free parking for 6 cars.';
+  if((t.includes('do you have') && (t.includes('pet') || t.includes('dog'))) || t.includes('any pet') || t.includes('have pets')) return 'Yes, we have a dog called Ladly, it is a Pashmi.';
   if(t.includes('pet') || t.includes('dog')) return 'Pet friendly (Rs 1000 pet charge).';
   if(t.includes('barbecue') || t.includes('bbq') || t.includes('grill')) return PAID_BARBECUE;
   if(t.includes('campfire') || t.includes('camp fire') || t.includes('bonfire')) return PAID_CAMPFIRE + ' Campfire time: 7 PM to 11 PM.';
@@ -420,6 +423,36 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, 'Of course, yes. When I stop, Uday starts.');
       return res.sendStatus(200);
     }
+    // WEBSITE RULE - ask website -> www.pachapp.green, NOT booking form
+    if(lower.includes('website') || lower.includes('web site') || lower.includes('www.') || lower.includes('pachapp.green')){
+      await sendText(from, 'www.pachapp.green');
+      return res.sendStatus(200);
+    }
+    // OWNER / HOST IDENTITY RULE - who is owner / host?
+    if((lower.includes('who') && (lower.includes('owner') || lower.includes('host'))) || lower.includes('who is the owner') || lower.includes('who is the host') || lower.includes('owner name') || lower.includes('host name')){
+      await sendText(from, 'Mr Uday Hue, Reshma Uday, and Sarwaswa Uday.');
+      return res.sendStatus(200);
+    }
+    // PICKUP / DROP - Caretaker Mr Sreejith - NEVER old number
+    if(lower.includes('pickup') || lower.includes('pick up') || lower.includes('pickndrop') || lower.includes('pick n drop') || (lower.includes('pick') && lower.includes('drop')) || lower.includes('drop service')){
+      await sendText(from, 'For pickup / drop, please WhatsApp / Call Caretaker Mr Sreejith +91 8943666911 - Our team will check and confirm.');
+      return res.sendStatus(200);
+    }
+    // CARETAKER / MANAGER / MAN IN CHARGE - all -> Sreejith
+    if(lower.includes('caretaker') || lower.includes('care taker') || lower.includes('manager') || lower.includes('in charge') || lower.includes('incharge') || lower.includes('man in charge') || lower.includes('person in charge') || lower.includes('staff') || lower.includes('who is in charge')){
+      await sendText(from, 'Sreejith - +91 8943666911');
+      return res.sendStatus(200);
+    }
+    // HOW MANY ROOMS - must say 4 rooms, NOT Okay - Rooms. What dates?
+    if(lower.includes('how many room') || lower.includes('rooms are there') || lower.includes('number of rooms') || lower.includes('how many bedroom')){
+      await sendText(from, '4 rooms.');
+      return res.sendStatus(200);
+    }
+    // DO YOU HAVE PETS - Ladly dog
+    if((lower.includes('do you have') && (lower.includes('pet') || lower.includes('dog'))) || lower.includes('any pet') || lower.includes('any dog') || lower.includes('have pets') || lower.includes('have dog')){
+      await sendText(from, 'Yes, we have a dog called Ladly, it is a Pashmi.');
+      return res.sendStatus(200);
+    }
     // Detect group: WhatsApp group messages have different context - use hint if present
     const isGroupHint = !!(entry && (entry.group_id || (msg.context && msg.context.group_id)));
     // FIX - Do NOT reply to other resort ads. Precise: Only block if NOT real enquiry.
@@ -457,7 +490,7 @@ app.post('/webhook', async (req,res)=>{
     }
     // Pickup/drop: do not invent facility. Ask to contact for pickup/drop, do not send photos.
     if(isPickup){
-      await sendText(from, 'For pickup / drop, please WhatsApp / Call ' + QR_HELP_PHONE + ' - Our team will check and confirm.');
+      await sendText(from, 'For pickup / drop, please WhatsApp / Call Caretaker Mr Sreejith +91 8943666911 - Our team will check and confirm.');
       return res.sendStatus(200);
     }
     // Payment / QR help
@@ -542,6 +575,6 @@ app.get('/webhook', (req,res)=>{
   return res.sendStatus(403);
 });
 
-app.get('/', (req,res)=> res.send('Pachapp AI Live - V57 MERGED - No DM Newline + Karaoke + No DJ - Dates Crash Fixed + Agent Members - jan1 Fix + No Generic Grok - No Yesterday AVAILABLE - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
+app.get('/', (req,res)=> res.send('Pachapp AI Live - V59 MERGED - Caretaker + 4 Rooms + Ladly - Website + Owner Names + Caretaker - No DM Newline + Karaoke + No DJ - Dates Crash Fixed + Agent Members - jan1 Fix + No Generic Grok - No Yesterday AVAILABLE - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
