@@ -374,6 +374,14 @@ app.post('/webhook', async (req,res)=>{
     const text = msg.text.body.trim();
     const lower = text.toLowerCase();
     const mem = getMem(from);
+    // OWNER / HOST RULE - Exact answer, no Grok invention
+    // Variations: Can I talk to owner? Can I talk to host? May I talk to host? Is host available to talk?
+    const talkOwner = (lower.includes('talk') || lower.includes('speak')) && (lower.includes('owner') || lower.includes('host') || lower.includes('uday'));
+    const hostAvailable = lower.includes('host') && lower.includes('available');
+    if(talkOwner || hostAvailable){
+      await sendText(from, 'Of course, yes. When I stop, Uday will start.');
+      return res.sendStatus(200);
+    }
     // Detect group: WhatsApp group messages have different context - use hint if present
     const isGroupHint = !!(entry && (entry.group_id || (msg.context && msg.context.group_id)));
     // FIX - Do NOT reply to other resort ads. Precise: Only block if NOT real enquiry.
@@ -495,6 +503,6 @@ app.get('/webhook', (req,res)=>{
   return res.sendStatus(403);
 });
 
-app.get('/', (req,res)=> res.send('Pachapp AI Live - V49 MERGED - Hearty + All Corrections + Member + 8 Pax Rule'));
+app.get('/', (req,res)=> res.send('Pachapp AI Live - V50 MERGED - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
