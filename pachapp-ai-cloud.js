@@ -660,6 +660,14 @@ await logChat(from, 'user', text);
       }
       return res.sendStatus(200);
     }
+        if(lower.includes('price') || lower.includes('rate') || lower.includes('cost') || lower.includes('how much') || lower.includes('charge')){
+      if(mem.checkin && mem.checkout){
+        await sendText(from, 'For ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      } else {
+        await sendText(from, 'Full Villa - Weekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nWhat dates are you planning?');
+      }
+      return res.sendStatus(200);
+    }
     // Grok for relaxed human guest conversation - only for guest mode, not agent mode
     const grokOut = await grokReply(text, mem);
     if(grokOut){
