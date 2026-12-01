@@ -473,19 +473,13 @@ app.post('/webhook', async (req,res)=>{
       let villa='Rooms';
       if(lower.includes('full') || lower.includes('villa')) villa='Full Villa';
       mem.villaType=villa;
-      if(mem.checkin && mem.checkout){
-        await sendText(from, 'AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - ' + villa + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
-        return res.sendStatus(200);
-      }
+      // FIX - NEVER say AVAILABLE from yesterday / old memory. No dates in THIS message = ask dates, do NOT invent AVAILABLE
       await sendText(from, 'Okay - ' + villa + '.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
     if(lower.includes('book') || lower.includes('form') || lower.includes('confirm')){
-      if(mem.checkin && mem.checkout && mem.villaType){
-        await sendText(from, 'AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - ' + mem.villaType + '.\n\nBooking form:\n' + BOOKING_FORM);
-        return res.sendStatus(200);
-      }
-      await sendText(from, 'What dates are you planning?');
+      // FIX - NEVER say AVAILABLE from old memory. No dates in THIS message = ask dates
+      await sendText(from, 'Sure. What dates are you planning? And do you want Full Villa or Rooms?');
       return res.sendStatus(200);
     }
     if(lower.includes('hi') || lower.includes('hello') || lower.includes('hey')){
@@ -509,6 +503,6 @@ app.get('/webhook', (req,res)=>{
   return res.sendStatus(403);
 });
 
-app.get('/', (req,res)=> res.send('Pachapp AI Live - V53 MERGED - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
+app.get('/', (req,res)=> res.send('Pachapp AI Live - V54 MERGED - No Yesterday AVAILABLE - Owner Starts + No Duplicate - No Duplicate + Owner + Hearty Single - Hearty Single + Owner Rule - Hearty + Owner Rule - Hearty + All Corrections + Member + 8 Pax Rule'));
 const PORT = process.env.PORT || 10000;
 app.listen(PORT, ()=> console.log('Live on ' + PORT));
