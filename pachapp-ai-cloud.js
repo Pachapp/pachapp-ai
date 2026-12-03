@@ -667,7 +667,7 @@ await logChat(from, 'user', text);
       await saveSession(from, mem);
       const avail = await checkAvailability(cin, cout);
       if(!avail){
-              if(!avail){
+             
         const booked = await getBookedDaysForMonth(cin.getFullYear(), cin.getMonth());
         const cal = buildWeekCalendar(cin.getFullYear(), cin.getMonth(), booked);
         const monthTitle = cin.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
