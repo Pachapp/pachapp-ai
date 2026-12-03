@@ -667,7 +667,11 @@ await logChat(from, 'user', text);
       await saveSession(from, mem);
       const avail = await checkAvailability(cin, cout);
       if(!avail){
-        await sendText(from, 'Sorry, rooms are not available for ' + fmt(cin) + ' to ' + fmt(cout) + '.\n\nPlease try other dates. What dates?');
+              if(!avail){
+        const booked = await getBookedDaysForMonth(cin.getFullYear(), cin.getMonth());
+        const cal = buildWeekCalendar(cin.getFullYear(), cin.getMonth(), booked);
+        const monthTitle = cin.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+        await sendText(from, 'Sorry, ' + fmt(cin) + ' is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
         return res.sendStatus(200);
       }
             let villa = '';
