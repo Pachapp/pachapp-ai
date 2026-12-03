@@ -4,4 +4,4 @@ COPY package.json ./
 RUN npm install --legacy-peer-deps --no-audit --no-fund
 COPY . .
 EXPOSE 10000
-CMD ["node", "pachapp-ai-cloud.js"]
+CMD ["node", "pachapp-ai-clean.js"]
