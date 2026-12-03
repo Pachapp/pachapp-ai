@@ -363,3 +363,104 @@ app.post('/webhook', async (req,res)=>{
     }
 
 // STEP 5B DONE - Next: 5C
+        // Calendar request
+    if(lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')){
+      const now = new Date();
+      const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
+      const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
+      const monthTitle = now.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+      await sendText(from, monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+      return res.sendStatus(200);
+    }
+    // Amenities - with booked-date fix
+    const amen = getAmenitiesAnswer(text);
+    if(amen){
+      if(mem.checkin && mem.checkout){
+        const avail = await checkAvailability(mem.checkin, mem.checkout);
+        if(!avail){
+          mem.checkin=null; mem.checkout=null; mem.villaType='';
+          const booked = await getBookedDaysForMonth(new Date().getFullYear(), new Date().getMonth());
+          const cal = buildWeekCalendar(new Date().getFullYear(), new Date().getMonth(), booked);
+          const monthTitle = new Date().toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+          await sendText(from, 'Sorry, that date is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+          return res.sendStatus(200);
+        }
+        await sendText(from, 'Yes - Still AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa.\n\n' + amen + '\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+        return res.sendStatus(200);
+      }
+      await sendText(from, amen + '\n\nWhat dates are you planning?');
+      return res.sendStatus(200);
+    }
+    // Dates + Availability + Calendar if booked - FIXED: never save booked date
+    const dates = parseDates(text);
+    if(dates.length>=1){
+      const cin = dates[0];
+      const cout = dates[1] || new Date(cin.getTime()+86400000);
+      const avail = await checkAvailability(cin, cout);
+      if(!avail){
+        mem.checkin=null; mem.checkout=null; mem.villaType='';
+        const booked = await getBookedDaysForMonth(cin.getFullYear(), cin.getMonth());
+        const cal = buildWeekCalendar(cin.getFullYear(), cin.getMonth(), booked);
+        const monthTitle = cin.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+        await sendText(from, 'Sorry, ' + fmt(cin) + ' is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+        return res.sendStatus(200);
+      }
+      mem.checkin=cin; mem.checkout=cout; mem.villaType='Full Villa';
+      await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - Full Villa.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      return res.sendStatus(200);
+    }
+
+// STEP 5B DONE - Next: 5C
+        // Vacancy / Pax - e.g. 14 adults 5 childrens - continuity, never ask date again if memory has date
+    if(lower.includes('vacan') || lower.includes('adult') || lower.includes('children') || lower.includes('child') || lower.includes('guest') || lower.includes('pax') || lower.includes('people') || lower.includes('person')){
+      if(mem.checkin && mem.checkout){
+        const avail = await checkAvailability(mem.checkin, mem.checkout);
+        if(!avail){
+          mem.checkin=null; mem.checkout=null; mem.villaType='';
+          const booked = await getBookedDaysForMonth(new Date().getFullYear(), new Date().getMonth());
+          const cal = buildWeekCalendar(new Date().getFullYear(), new Date().getMonth(), booked);
+          const monthTitle = new Date().toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+          await sendText(from, 'Sorry, that date is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+          return res.sendStatus(200);
+        }
+        await sendText(from, 'Yes - Still AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa for ' + text + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+        return res.sendStatus(200);
+      }
+      await sendText(from, 'What dates are you planning?');
+      return res.sendStatus(200);
+    }
+    // Book
+    if(lower.includes('book') || lower.includes('confirm') || lower.includes('reserve')){
+      if(mem.checkin && mem.checkout){
+        await sendText(from, 'Great - Booking form for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      } else {
+        await sendText(from, 'What dates are you planning?');
+      }
+      return res.sendStatus(200);
+    }
+    // Hi / Who are you
+    if(lower.includes('who are you') || lower === 'hi' || lower === 'hello' || lower === 'hey' || lower.startsWith('hi ') || lower.startsWith('hello ')){
+      await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!!');
+      return res.sendStatus(200);
+    }
+    // Grok fallback - same language
+    const reply = await askGrok(text);
+    if(reply){ await sendText(from, reply); }
+    else { await sendText(from, 'What dates are you planning?'); }
+    return res.sendStatus(200);
+  }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
+});
+
+// Webhook verify
+app.get('/webhook', (req,res)=>{
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+  if(mode === 'subscribe' && token === VERIFY_TOKEN){ return res.status(200).send(challenge); }
+  return res.sendStatus(403);
+});
+
+app.get('/', (req,res)=>{ res.send('Pachapp AI Live - CLEAN - Guest DM Only'); });
+app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
+
+// STEP 5C DONE - CLEAN FILE COMPLETE
