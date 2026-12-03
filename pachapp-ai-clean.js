@@ -233,3 +233,85 @@ async function grokReply(userText, mem){
 }
 
 // STEP 4 DONE - Next: Amenities + Webhook - Final
+// ===== AMENITIES - Simple answers =====
+function getAmenitiesAnswer(text){
+  const t = text.toLowerCase();
+  if(t.includes('pool')) return POOL_INFO;
+  if(t.includes('how many') && t.includes('room')) return ROOMS_INFO;
+  if(t.includes('breakfast') || t.includes('food') || t.includes('dinner') || t.includes('tea') || t.includes('coffee')) return FOOD_INFO;
+  if(t.includes('game')) return GAMES;
+  if(t.includes('activit')) return ACTIVITIES;
+  if(t.includes('facility') || t.includes('facilities') || t.includes('amenit')) return FACILITIES;
+  if(t.includes('barbecue') || t.includes('bbq') || t.includes('barbeque')) return PAID_BARBECUE;
+  if(t.includes('campfire') || t.includes('camp fire')) return PAID_CAMPFIRE;
+  if(t.includes('music') || t.includes('guitar') || t.includes('keyboard')) return MUSIC_RENT;
+  if(t.includes('timing') || t.includes('time') || t.includes('check-in') || t.includes('checkin') || t.includes('checkout') || t.includes('check-out')) return 'Arrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n' + TIMINGS;
+  if(t.includes('rule')) return RULES;
+  if(t.includes('waterfall') || t.includes('soochippara')) return 'Soochippara Waterfalls is nearby in Wayanad. ' + NEARBY;
+  if(t.includes('nearby') || t.includes('near ') || t.includes('place')) return NEARBY;
+  if(t.includes('parking')) return FACILITIES;
+  if(t.includes('pet')) return 'Pet friendly (Rs 1000 pet charge). ' + FACILITIES;
+  return '';
+}
+
+// ===== WEBHOOK - Guest DM only =====
+app.post('/webhook', async (req,res)=>{
+  try{
+    const entry = req.body.entry && req.body.entry[0];
+    const changes = entry && entry.changes && entry.changes[0];
+    const value = changes && changes.value;
+    const msg = value && value.messages && value.messages[0];
+    if(!msg) return res.sendStatus(200);
+    const from = msg.from;
+    const mem = getMem(from);
+    let text = '';
+    if(msg.type === 'text'){ text = msg.text.body || ''; }
+    else if(msg.type === 'audio'){
+      const mediaId = msg.audio && msg.audio.id;
+      text = await transcribeVoice(mediaId);
+      if(!text){ await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
+    } else { return res.sendStatus(200); }
+    const lower = text.toLowerCase();
+
+    // Photos
+    const isPickup = lower.includes('pickup') || lower.includes('pickndrop') || lower.includes('pick up') || lower.includes('pick n drop') || lower.includes('drop');
+    if(!isPickup && (lower.includes('photo') || lower.includes('photos') || lower.includes('image') || lower.includes('images') || lower.includes('pics') || lower.includes('picture') || lower.includes('pictures'))){
+      if(lower.includes('more')){
+        if(mem.photoCount===0){
+          mem.photoCount=1;
+          for(const p of SECOND_PHOTOS){ try{ await sendImage(from,p); }catch(e){ console.log('SEND IMAGE FAIL ' + p); } }
+          await sendText(from, 'These are 10 photos - 4 Rooms, 3 Pool, 3 Outdoor.\n\nWant all photos + videos? Type - more photos');
+          return res.sendStatus(200);
+        } else {
+          mem.photoCount=2;
+          await sendText(from, 'For all photos + videos, please visit our website:\n' + WEBSITE);
+          return res.sendStatus(200);
+        }
+      } else {
+        mem.photoCount=0;
+        for(const p of FIRST_PHOTOS){ try{ await sendImage(from,p); }catch(e){ console.log('SEND IMAGE FAIL ' + p); } }
+        await sendText(from, 'These are 3 photos - 1 Room, 1 Outdoor, 1 Pool.\n\nWant more photos? Type - more photos');
+        return res.sendStatus(200);
+      }
+    }
+    // Pickup
+    if(isPickup){
+      await sendText(from, 'For pickup / drop, please WhatsApp / Call ' + QR_HELP_PHONE + ' - Our team will check and confirm.');
+      return res.sendStatus(200);
+    }
+    // Payment / QR
+    if(lower.includes('qr') || lower.includes('utr') || (lower.includes('payment') && lower.includes('international'))){
+      await sendText(from, QR_HELP_TEXT + '\n\n' + PIN_POINTS);
+      return res.sendStatus(200);
+    }
+    // Price - Full Villa only, form calculates total
+    if(lower.includes('price') || lower.includes('rate') || lower.includes('cost') || lower.includes('how much') || lower.includes('charge')){
+      if(mem.checkin && mem.checkout){
+        await sendText(from, 'For ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      } else {
+        await sendText(from, 'Full Villa - Weekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nWhat dates are you planning?');
+      }
+      return res.sendStatus(200);
+    }
+
+// STEP 5A DONE - Next: 5B
