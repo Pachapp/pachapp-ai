@@ -352,7 +352,8 @@ app.post('/webhook', async (req,res)=>{
     }
 // STEP 5B DONE - Next: 5C
         // Calendar request
-    if(lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')){
+            // Calendar request - only when NO date in message, let Dates handle date + available
+    if((lower.includes('calendar') || lower.includes('calender') || lower.includes('avail') || lower.includes('vacan') || lower.includes('vacca') || lower.includes('free') || lower === 'room' || lower === 'room?' || lower.includes('which dates') || lower.includes('when is it free') || lower.includes('next available')) && parseDates(text).length===0){
       const now = new Date();
       const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
       const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
