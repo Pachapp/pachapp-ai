@@ -218,19 +218,7 @@ async function transcribeVoice(mediaId){
   }catch(e){ console.log('VOICE ERROR ' + e.message); return ''; }
 }
 
-// ===== GROK - Hearty - Reply in same language as guest =====
-let groqReady = false;
-if (GROQ_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
-const GROQ_MODEL = 'openai/gpt-oss-20b';
-async function grokReply(userText, mem){
-  if(!groqReady) return null;
-  try{
-    const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! Your name is Hearty. When asked your name, always say: I am Hearty! the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Aim: Talking and convincing the guest and tactfully doing the business with the guest. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + ' If guest asks for photos, say you will send photos. If guest asks for availability, ask dates. Keep replies short, human, warm. Do not mention you are AI unless asked. IMPORTANT - LANGUAGE RULE: Reply in the SAME language as the guest. If guest speaks Malayalam, reply in Malayalam. If Hindi, reply in Hindi. If Tamil, reply in Tamil. If Telugu, reply in Telugu. If Kannada, reply in Kannada. If English, reply in English.';
-    const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: systemPrompt}, {role:'user', content: userText}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
-    const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
-    return out ? out.trim() : null;
-  }catch(e){ console.log('GROK ERROR ' + e.message); return null; }
-}
+
 
 // STEP 4 DONE - Next: Amenities + Webhook - Final
 // ===== AMENITIES - Simple answers =====
