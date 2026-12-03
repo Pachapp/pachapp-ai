@@ -347,9 +347,8 @@ app.post('/webhook', async (req,res)=>{
         return res.sendStatus(200);
       }
       mem.checkin=cin; mem.checkout=cout; mem.villaType='Full Villa';
-      await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - Full Villa.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
-      return res.sendStatus(200);
-    }
+          await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - Full Villa.\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+   
 
 // STEP 5B DONE - Next: 5C
         // Calendar request
