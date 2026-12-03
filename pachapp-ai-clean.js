@@ -293,8 +293,8 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, QR_HELP_TEXT + '\n\n' + PIN_POINTS);
       return res.sendStatus(200);
     }
-    // Price - Full Villa only, form calculates total
-    if(lower.includes('price') || lower.includes('rate') || lower.includes('cost') || lower.includes('how much') || lower.includes('charge')){
+       // Price - Full Villa only, form calculates total - if message also has a date, let Dates block handle it
+    if((lower.includes('price') || lower.includes('rate') || lower.includes('cost') || lower.includes('how much') || lower.includes('charge')) && parseDates(text).length===0){
       if(mem.checkin && mem.checkout){
         await sendText(from, 'For ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
       } else {
