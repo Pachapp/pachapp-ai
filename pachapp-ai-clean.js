@@ -361,24 +361,7 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
    
-    // Dates + Availability + Calendar if booked - FIXED: never save booked date
-    const dates = parseDates(text);
-    if(dates.length>=1){
-      const cin = dates[0];
-      const cout = dates[1] || new Date(cin.getTime()+86400000);
-      const avail = await checkAvailability(cin, cout);
-      if(!avail){
-        mem.checkin=null; mem.checkout=null; mem.villaType='';
-        const booked = await getBookedDaysForMonth(cin.getFullYear(), cin.getMonth());
-        const cal = buildWeekCalendar(cin.getFullYear(), cin.getMonth(), booked);
-        const monthTitle = cin.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-        await sendText(from, 'Sorry, ' + fmt(cin) + ' is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
-        return res.sendStatus(200);
-      }
-      mem.checkin=cin; mem.checkout=cout; mem.villaType='Full Villa';
-      await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - Full Villa.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
-      return res.sendStatus(200);
-    }
+   
 
 // STEP 5B DONE - Next: 5C
         // Vacancy / Pax - e.g. 14 adults 5 childrens - continuity, never ask date again if memory has date
