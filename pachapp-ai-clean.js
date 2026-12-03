@@ -315,3 +315,51 @@ app.post('/webhook', async (req,res)=>{
     }
 
 // STEP 5A DONE - Next: 5B
+        // Calendar request
+    if(lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')){
+      const now = new Date();
+      const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
+      const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
+      const monthTitle = now.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+      await sendText(from, monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+      return res.sendStatus(200);
+    }
+    // Amenities - with booked-date fix
+    const amen = getAmenitiesAnswer(text);
+    if(amen){
+      if(mem.checkin && mem.checkout){
+        const avail = await checkAvailability(mem.checkin, mem.checkout);
+        if(!avail){
+          mem.checkin=null; mem.checkout=null; mem.villaType='';
+          const booked = await getBookedDaysForMonth(new Date().getFullYear(), new Date().getMonth());
+          const cal = buildWeekCalendar(new Date().getFullYear(), new Date().getMonth(), booked);
+          const monthTitle = new Date().toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+          await sendText(from, 'Sorry, that date is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+          return res.sendStatus(200);
+        }
+        await sendText(from, 'Yes - Still AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa.\n\n' + amen + '\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+        return res.sendStatus(200);
+      }
+      await sendText(from, amen + '\n\nWhat dates are you planning?');
+      return res.sendStatus(200);
+    }
+    // Dates + Availability + Calendar if booked - FIXED: never save booked date
+    const dates = parseDates(text);
+    if(dates.length>=1){
+      const cin = dates[0];
+      const cout = dates[1] || new Date(cin.getTime()+86400000);
+      const avail = await checkAvailability(cin, cout);
+      if(!avail){
+        mem.checkin=null; mem.checkout=null; mem.villaType='';
+        const booked = await getBookedDaysForMonth(cin.getFullYear(), cin.getMonth());
+        const cal = buildWeekCalendar(cin.getFullYear(), cin.getMonth(), booked);
+        const monthTitle = cin.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+        await sendText(from, 'Sorry, ' + fmt(cin) + ' is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+        return res.sendStatus(200);
+      }
+      mem.checkin=cin; mem.checkout=cout; mem.villaType='Full Villa';
+      await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - Full Villa.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+      return res.sendStatus(200);
+    }
+
+// STEP 5B DONE - Next: 5C
