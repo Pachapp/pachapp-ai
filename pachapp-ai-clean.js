@@ -415,6 +415,18 @@ app.get('/webhook', (req,res)=>{
 });
 
 app.get('/', (req,res)=>{ res.send('Pachapp AI Live - CLEAN - Guest DM Only'); });
+// API - Booking form availability - uses same Airtable check as DM
+app.get('/api/check-availability', async (req,res)=>{
+  try{
+    const checkin = req.query.checkin || '';
+    const checkout = req.query.checkout || '';
+    if(!checkin || !checkout){ return res.json({available:true}); }
+    const cin = new Date(checkin);
+    const cout = new Date(checkout);
+    const avail = await checkAvailability(cin, cout);
+    return res.json({available: avail});
+  }catch(e){ return res.json({available:true}); }
+});
 app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
