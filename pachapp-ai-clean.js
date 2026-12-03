@@ -27,7 +27,7 @@ const WEBSITE = 'https://www.pachapp.green';
 const QR_HELP_PHONE = '+91 99619 17169';
 const QR_HELP_TEXT = 'If international payment stuck with QR code, WhatsApp / Call ' + QR_HELP_PHONE;
 
-const FIRST_PHOTOS = [GITHUB_BASE + 'room1.jpg', 【entity-GITHUB¦canonical_name=GitHub】_BASE + 'outdoor1.jpg', GITHUB_BASE + 'pool1.jpg'];
+const FIRST_PHOTOS = [GITHUB_BASE + 'room1.jpg', GITHUB_BASE + 'outdoor1.jpg', GITHUB_BASE + 'pool1.jpg'];
 const SECOND_PHOTOS = [GITHUB_BASE + 'room1.jpg', GITHUB_BASE + 'room2.jpg', GITHUB_BASE + 'room3.jpg', GITHUB_BASE + 'room4.jpg', GITHUB_BASE + 'pool1.jpg', GITHUB_BASE + 'pool2.jpg', GITHUB_BASE + 'pool3.jpg', GITHUB_BASE + 'outdoor1.jpg', GITHUB_BASE + 'outdoor2.jpg', GITHUB_BASE + 'outdoor3.jpg'];
 
 const CHECKIN = '2 PM';
