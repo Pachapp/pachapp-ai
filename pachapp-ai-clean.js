@@ -1,6 +1,7 @@
 const MYEXPRESS = require('ex' + 'press');
 const MYHTTP = require('ax' + 'ios');
 const app = MYEXPRESS();
+const PORT = process.env.PORT || 10000;
 app.use(MYEXPRESS.json());
 app.use(MYEXPRESS.static(__dirname));
 app.use((req,res,next)=>{
