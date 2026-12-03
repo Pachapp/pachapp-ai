@@ -246,7 +246,53 @@ async function checkAvailability(checkin, checkout){
     return true;
   }catch(e){ console.log('AVAIL ERROR ' + e.message); return true; }
 }
+// STEP 1 - Calendar - Get booked days for a month from Bookings table
+async function getBookedDaysForMonth(year, month){
+  try{
+    const tableForCheck = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
+    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + tableForCheck;
+    const res = await 【entity-axios¦canonical_name=axios】.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:{pageSize:100}});
+    const records = res.data.records || [];
+    const booked = new Set();
+    for(const r of records){
+      const f = r.fields || {};
+      if(f.Status === 'Cancelled') continue;
+      const exIn = f.Checkin || f['Check-in'] || f.CheckIn || f.Date;
+      const exOut = f.Checkout || f['Check-out'] || f.CheckOut;
+      if(!exIn || !exOut) continue;
+      let d = new Date(exIn);
+      const out = new Date(exOut);
+      while(d < out){
+        if(d.getFullYear()===year && d.getMonth()===month){
+          booked.add(d.getDate());
+        }
+        d = new Date(d.getTime()+86400000);
+      }
+    }
+    return booked;
+  }catch(e){ console.log('CALENDAR ERROR ' + e.message); return new Set(); }
+}
 
+// STEP 1 - Calendar - Build Week by Week text - Format 3
+function buildWeekCalendar(year, month, bookedSet){
+  const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+  let lines = [];
+  let weekNum = 1;
+  let weekDays = [];
+  for(let day=1; day<=daysInMonth; day++){
+    const dt = new Date(year, month, day);
+    const dow = dt.getDay();
+    const mark = bookedSet.has(day) ? '❌' : '✅';
+    weekDays.push(monthNames[month] + ' ' + day + mark);
+    if(dow===0 || day===daysInMonth){
+      lines.push('Week ' + weekNum + ': ' + weekDays.join(' '));
+      weekNum++;
+      weekDays = [];
+    }
+  }
+  return lines.join('\n');
+}
 // ===== SEND WHATSAPP =====
 async function sendText(to, body){
   if(!PHONE_NUMBER_ID || !WHATSAPP_TOKEN) console.log('MISSING ENV PHONE_NUMBER_ID or WHATSAPP_TOKEN');
