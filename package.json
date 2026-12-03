@@ -2,9 +2,10 @@
   "name": "pachapp-ai",
   "version": "1.0.0",
   "description": "Pachapp Pool Villa WhatsApp Bot",
-  "main": "pachapp-ai-cloud.js",
-  "scripts": {
-    "start": "node pachapp-ai-cloud.js"
+  "main": "pachapp-ai-clean.js",
+"scripts": {
+  "start": "node pachapp-ai-clean.js"
+
   },
   "dependencies": {
     "axios": "^1.6.0",
