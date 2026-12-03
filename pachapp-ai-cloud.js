@@ -251,7 +251,7 @@ async function getBookedDaysForMonth(year, month){
   try{
     const tableForCheck = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
     const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + tableForCheck;
-    const res = await 【entity-axios¦canonical_name=axios】.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:{pageSize:100}});
+    const res = await axios.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:{pageSize:100}});
     const records = res.data.records || [];
     const booked = new Set();
     for(const r of records){
