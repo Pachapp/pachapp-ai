@@ -360,25 +360,7 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
       return res.sendStatus(200);
     }
-    // Amenities - with booked-date fix
-    const amen = getAmenitiesAnswer(text);
-    if(amen){
-      if(mem.checkin && mem.checkout){
-        const avail = await checkAvailability(mem.checkin, mem.checkout);
-        if(!avail){
-          mem.checkin=null; mem.checkout=null; mem.villaType='';
-          const booked = await getBookedDaysForMonth(new Date().getFullYear(), new Date().getMonth());
-          const cal = buildWeekCalendar(new Date().getFullYear(), new Date().getMonth(), booked);
-          const monthTitle = new Date().toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-          await sendText(from, 'Sorry, that date is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
-          return res.sendStatus(200);
-        }
-        await sendText(from, 'Yes - Still AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa.\n\n' + amen + '\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
-        return res.sendStatus(200);
-      }
-      await sendText(from, amen + '\n\nWhat dates are you planning?');
-      return res.sendStatus(200);
-    }
+   
     // Dates + Availability + Calendar if booked - FIXED: never save booked date
     const dates = parseDates(text);
     if(dates.length>=1){
