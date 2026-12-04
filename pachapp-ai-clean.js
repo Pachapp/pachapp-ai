@@ -301,7 +301,8 @@ app.post('/webhook', async (req,res)=>{
     if(lower.includes('pool')){ await sendText(from, 'Yes, private pool available. Pool timings 7 AM to 7 PM.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(lower.includes('kitchen')){ await sendText(from, 'Yes, private kitchen with stove, fridge, utensils, kettle.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(lower.includes('breakfast') || lower.includes('dinner') || lower.includes('food')){ await sendText(from, 'Yes, free and paid Breakfast / Dinner available. Please inform in advance.\n\nWhat dates are you planning?'); return res.sendStatus(200); }    
-    
+        if(lower.includes('album') || lower.includes('which album') || lower.includes('which music') || lower.includes('youtube')){ await sendText(from, 'Owner is a music composer. If he is there, he will play his own music album as live music.\n\nListen here: https://www.youtube.com/watch?v=7hxF0l5uJZM&list=RD7hxF0l5uJZM&start_radio=1\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(lower.includes('music') || lower.includes('live music') || lower.includes('dj') || lower.includes('keyboard') || lower.includes('guitar') || lower.includes('instrument')){ await sendText(from, 'Yes, live music till 11 PM. Owner is a music composer - if he is there, he will play his own music album as live music. Music instruments on Rent - Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000. Music time: 7 PM to 11 PM. Ask which album for YouTube link.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
 
     // Photos
     const isPickup = lower.includes('pickup')
