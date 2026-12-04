@@ -191,7 +191,12 @@ const GROQ_MODEL = 'openai/gpt-oss-20b';
 async function grokReply(userText, mem){
   if(!groqReady) return null;
   try{
-            content: systemPrompt
+    const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + ' Reply in SAME language as guest.';
+    const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: systemPrompt}, {role:'user', content: userText}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
+    const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
+    return out ? out.trim() : null;
+  }catch(e){ console.log('GROK ERROR ' + e.message); return null; }
+}
 
 // STEP 4 DONE - Next: Amenities + Webhook - Final
 // ===== SEND =====
