@@ -254,7 +254,24 @@ app.post('/webhook', async (req,res)=>{
     const from = msg.from;
     const mem = getMem(from);
     let text = '';
-    if(msg.type === 'text'){ text = msg.text.body || ''; }
+        if(msg.type === 'text'){ text = msg.text.body || '';
+    } else if(msg.type === 'audio'){
+      try{
+        const mediaId = msg.audio && msg.audio.id;
+        const mediaRes = await MYHTTP.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}});
+        const mediaUrl = mediaRes.data && mediaRes.data.url;
+        const audioRes = await MYHTTP.get(mediaUrl, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}, responseType:'arraybuffer'});
+        const form = new FormData();
+        form.append('file', new Blob([audioRes.data], {type:'audio/ogg'}), 'voice.ogg');
+        form.append('model', 'whisper-large-v3');
+        const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer '+GROQ_API_KEY}});
+        text = (tr.data && tr.data.text) || '';
+        if(!text){ await sendText(from, 'Voice message received - please type your dates, e.g. Dec 9'); return res.sendStatus(200); }
+        console.log('VOICE TRANSCRIBED ' + from + ' : ' + text);
+      }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Voice message received - please type your dates, e.g. Dec 9'); return res.sendStatus(200); }
+    } else {
+      return res.sendStatus(200);
+    }
     else if(msg.type === 'audio'){
       const mediaId = msg.audio && msg.audio.id;
       text = await transcribeVoice(mediaId);
