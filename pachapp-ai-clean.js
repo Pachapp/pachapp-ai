@@ -191,8 +191,7 @@ const GROQ_MODEL = 'openai/gpt-oss-20b';
 async function grokReply(userText, mem){
   if(!groqReady) return null;
   try{
-            const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + ' Reply in SAME language as guest, including Manglish, Hinglish, Tanglish.';
-    const EXTRA_RULES = ' Website is https://www.pachapp.green. Booking form is ' + BOOKING_FORM + '. Never call booking form website. QR number +91 9961917169 ONLY for international payment stuck with QR code. For ALL assistance, use caretaker Sreejith +91 8943666911.';
+            content: systemPrompt
 
 // STEP 4 DONE - Next: Amenities + Webhook - Final
 // ===== SEND =====
