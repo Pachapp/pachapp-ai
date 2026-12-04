@@ -422,7 +422,7 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
     // Grok fallback - same language
-    const reply = await askGrok(text);
+      const reply = await grokReply(text);
     if(reply){ await sendText(from, reply); }
     else { await sendText(from, 'What dates are you planning?'); }
     return res.sendStatus(200);
