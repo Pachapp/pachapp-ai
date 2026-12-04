@@ -25,6 +25,7 @@ const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'pachapp123';
 const GITHUB_BASE = 'https://raw.githubusercontent.com/Pachapp/pachapp-ai/main/';
 const BOOKING_FORM = 'https://pachapp-ai-1.onrender.com/booking-form.html';
 const WEBSITE = 'https://www.pachapp.green';
+const HOST_NAMES = 'Uday Hue, Reshma Uday, and Sarwaswa Uday';
 const QR_HELP_PHONE = '+91 99619 17169';
 const CARETAKER_NAME = 'Sreejith';
 const CARETAKER_PHONE = '+91 89436 66911';
@@ -231,12 +232,17 @@ function getAmenitiesAnswer(text){
   if(t.includes('pool')) return POOL_INFO;
   if(t.includes('how many') && t.includes('room')) return ROOMS_INFO;
   if(t.includes('breakfast') || t.includes('food') || t.includes('dinner') || t.includes('tea') || t.includes('coffee')) return FOOD_INFO;
-  if(t.includes('game')) return GAMES;
+ 
+if(t.includes('game')) return GAMES;
   if(t.includes('activit')) return ACTIVITIES;
   if(t.includes('facility') || t.includes('facilities') || t.includes('amenit')) return FACILITIES;
   if(t.includes('barbecue') || t.includes('bbq') || t.includes('barbeque')) return PAID_BARBECUE;
   if(t.includes('campfire') || t.includes('camp fire')) return PAID_CAMPFIRE;
-  if(t.includes('music') || t.includes('guitar') || t.includes('keyboard')) return MUSIC_RENT;
+  
+if(t.includes('music') || t.includes('guitar') || t.includes('keyboard')) return MUSIC_RENT;
+      if(lower.includes('album') || lower.includes('which album') || lower.includes('which music') || lower.includes('youtube')){ await sendText(from, 'Host Uday Hue is a music composer. If he is there, he will play his own music album as live music.\n\nListen here: https://www.youtube.com/watch?v=7hxF0l5uJZM&list=RD7hxF0l5uJZM&start_radio=1\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(lower.includes('music') || lower.includes('live music') || lower.includes('dj') || lower.includes('keyboard') || lower.includes('guitar') || lower.includes('instrument')){ await sendText(from, 'Yes, live music till 11 PM. Host Uday Hue is a music composer - if he is there, he will play his own music album as live music. Music instruments on Rent - Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000. Music time: 7 PM to 11 PM. Ask which album for YouTube link.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(lower.includes('host') || lower.includes('owner') || lower.includes('who is') || lower.includes('whose villa')){ await sendText(from, 'Our hosts are Uday Hue, Reshma Uday, and Sarwaswa Uday. Host Uday Hue is a music composer.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
   if(t.includes('timing') || t.includes('time') || t.includes('check-in') || t.includes('checkin') || t.includes('checkout') || t.includes('check-out')) return 'Arrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n' + TIMINGS;
   if(t.includes('rule')) return RULES;
   if(t.includes('waterfall') || t.includes('soochippara')) return 'Soochippara Waterfalls is nearby in Wayanad. ' + NEARBY;
