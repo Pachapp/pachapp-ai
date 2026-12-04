@@ -427,6 +427,27 @@ app.get('/api/check-availability', async (req,res)=>{
     return res.json({available: avail});
   }catch(e){ return res.json({available:true}); }
 });
+// API - Booking form save to Airtable - Bookings table: Checkin, Checkout, Nights
+app.post('/api/bookings', async (req,res)=>{
+  try{
+    const b = req.body || {};
+    const checkin = b.checkin || b.date || b.Checkin || '';
+    const checkout = b.checkout || b.Checkout || '';
+    const name = b.name || b.guestName || 'Guest';
+    const phone = b.phone || '';
+    const utr = b.utr || '';
+    if(!checkin || !checkout){ return res.json({ok:false, error:'Missing checkin/checkout'}); }
+    const cin = new Date(checkin);
+    const cout = new Date(checkout);
+    const nights = Math.round((cout - cin)/86400000) || 1;
+    const token = process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY;
+    const baseId = process.env.AIRTABLE_BASE_ID;
+    const table = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
+    if(!token || !baseId){ return res.json({ok:false, error:'Airtable not configured'}); }
+    const r = await MYHTTP.post('https://api.airtable.com/v0/' + baseId + '/' + table, {records:[{fields:{Name: name, Phone: phone, Checkin: String(checkin).slice(0,10), Checkout: String(checkout).slice(0,10), Nights: nights, Status: 'Pending - Waiting for Verification', UTR: utr}}]}, {headers:{Authorization:'Bearer '+token, 'Content-Type':'application/json'}});
+    return res.json({ok:true, id: r.data.id});
+  }catch(e){ console.log('AIRTABLE BOOKING ERROR ' + e.message); return res.json({ok:false, error: e.message}); }
+});
 app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
