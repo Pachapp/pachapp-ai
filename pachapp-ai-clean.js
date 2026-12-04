@@ -26,6 +26,9 @@ const GITHUB_BASE = 'https://raw.githubusercontent.com/Pachapp/pachapp-ai/main/'
 const BOOKING_FORM = 'https://pachapp-ai-1.onrender.com/booking-form.html';
 const WEBSITE = 'https://www.pachapp.green';
 const QR_HELP_PHONE = '+91 99619 17169';
+const CARETAKER_NAME = 'Sreejith';
+const CARETAKER_PHONE = '+91 89436 66911';
+const DIRECTIONS_TEXT = 'For precise directions, call caretaker Sreejith at +91 89436 66911. He will guide you step-by-step.';
 const QR_HELP_TEXT = 'If international payment stuck with QR code, WhatsApp / Call ' + QR_HELP_PHONE;
 
 const FIRST_PHOTOS = [GITHUB_BASE + 'room1.jpg', GITHUB_BASE + 'outdoor1.jpg', GITHUB_BASE + 'pool1.jpg'];
