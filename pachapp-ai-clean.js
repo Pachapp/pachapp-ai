@@ -289,11 +289,18 @@ app.post('/webhook', async (req,res)=>{
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
     } else { return res.sendStatus(200); }
         const lower = text.toLowerCase();
-
-    // Amenities - any single amenity = full list
-    if(lower.includes('amenit') || lower.includes('facilit') || lower.includes('wifi') || lower.includes('wi-fi') || lower.includes('cctv') || lower.includes('tv') || lower.includes('hot water') || lower.includes('parking') || lower.includes('kitchen') || lower.includes('pet') || lower.includes('breakfast') || lower.includes('dinner') || lower.includes('food') || lower.includes('pool') || lower.includes('inverter') || lower.includes('first aid') || lower.includes('kettle') || lower.includes('fridge')){
+    // Amenities - full list only for general question
+    if(lower.includes('amenit') || lower.includes('facilit') || lower.includes('what is there') || lower.includes('whats there') || lower.includes('what facilities')){
       await sendText(from, AMENITIES_SUMMARY + '\n\nWhat dates are you planning?');
       return res.sendStatus(200);
+    }
+    // Single amenity - short answer only
+    if(lower.includes('wifi') || lower.includes('wi-fi')){ await sendText(from, 'Yes, Wi-Fi is available, free for all guests.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(lower.includes('parking')){ await sendText(from, 'Yes, free parking for 6 cars.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(lower.includes('pet')){ await sendText(from, 'Yes, pet friendly, Rs 1000 pet charge.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(lower.includes('pool')){ await sendText(from, 'Yes, private pool available. Pool timings 7 AM to 7 PM.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(lower.includes('kitchen')){ await sendText(from, 'Yes, private kitchen with stove, fridge, utensils, kettle.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(lower.includes('breakfast') || lower.includes('dinner') || lower.includes('food')){ await sendText(from, 'Yes, free and paid Breakfast / Dinner available. Please inform in advance.\n\nWhat dates are you planning?'); return res.sendStatus(200); }    
     }
 
     // Photos
