@@ -288,9 +288,16 @@ app.post('/webhook', async (req,res)=>{
         console.log('VOICE TRANSCRIBED ' + from + ' : ' + text);
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
     } else { return res.sendStatus(200); }
-    const lower = text.toLowerCase();
+        const lower = text.toLowerCase();
+
+    // Amenities - any single amenity = full list
+    if(lower.includes('amenit') || lower.includes('facilit') || lower.includes('wifi') || lower.includes('wi-fi') || lower.includes('cctv') || lower.includes('tv') || lower.includes('hot water') || lower.includes('parking') || lower.includes('kitchen') || lower.includes('pet') || lower.includes('breakfast') || lower.includes('dinner') || lower.includes('food') || lower.includes('pool') || lower.includes('inverter') || lower.includes('first aid') || lower.includes('kettle') || lower.includes('fridge')){
+      await sendText(from, AMENITIES_SUMMARY + '\n\nWhat dates are you planning?');
+      return res.sendStatus(200);
+    }
+
     // Photos
-    const isPickup = lower.includes('pickup') || lower.includes('pickndrop') || lower.includes('pick up') || lower.includes('pick n drop') || lower.includes('drop');
+    const isPickup = lower.includes('pickup')
     if(!isPickup && (lower.includes('photo') || lower.includes('photos') || lower.includes('image') || lower.includes('images') || lower.includes('pics') || lower.includes('picture') || lower.includes('pictures'))){
       if(lower.includes('more')){
         if(mem.photoCount===0){
