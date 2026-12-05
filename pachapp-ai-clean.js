@@ -307,3 +307,17 @@ app.post('/webhook', async (req, res) => {
 });
 
 app.listen(PORT, () => console.log('Server running on ' + PORT));
+// --- FIX: Airtable FIRST - Dec 5 Not Available must say Not Available ---
+// Paste this at very bottom - it makes "available" always ask Airtable first
+async function checkDec5Fix(text, from) {
+  const lower = text.toLowerCase();
+  if (!lower.includes("avail")) return null;
+  const d = parseDate(text);
+  if (!d) return "Which date? Please send like Dec 5";
+  // Ask Airtable Bookings - never guess
+  const check = await checkAvailability(d, 1);
+  if (!check.available) {
+    return "Sorry, " + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + " is already booked.\n\nTry next date? Tell me another date and guests, I will check again.\n\nFor help: Caretaker Sreejith +91 894366911";
+  }
+  return "Yes, " + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + " is available. How many guests? How many nights? Shall I hold it?";
+}
