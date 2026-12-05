@@ -449,9 +449,6 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, 'For any assistance, please call caretaker Sreejith at +91 89436 66911. He is available 24/7 and will guide you step-by-step.');
       return res.sendStatus(200);
     }
-        await sendText(from, 'For any assistance, please call caretaker Sreejith at +91 89436 66911. He is available 24/7 and will guide you step-by-step.');
-      return res.sendStatus(200);
-    }
   
     // Grok fallback - same language
       const reply = await grokReply(text);
