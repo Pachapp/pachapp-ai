@@ -223,7 +223,11 @@ async function transcribeVoice(mediaId){
     return r.data && r.data.text ? r.data.text.trim() : '';
   }catch(e){ console.log('VOICE ERROR ' + e.message); return ''; }
 }
-
+ // Nearby Tourist Places - website link - MUST BE FIRST
+    if(lower.includes('nearby') || lower.includes('near by') || lower.includes('tourist') || lower.includes('places to visit') || lower.includes('sightseeing') || lower.includes('what to see') || lower.includes('visit near') || lower.includes('attraction') || lower.includes('places around') || lower.includes('places to see') || lower.includes('where to go') || lower.includes('things to do') || lower.includes('what to visit') || lower.includes('tourist spots') || lower.includes('places to go') || lower.includes('see around') || lower.includes('visit in wayanad') || lower.includes('sight seeing') || lower.includes('best place') || lower.includes('best tourist') || lower.includes('what is there to see') || lower.includes('any place to visit') || lower.includes('waterfall') || lower.includes('soochippara')){
+      await sendText(from, 'See all nearby tourist places with photos and maps here:\nhttps://pachapp.green/here-around/\n\nTop places: Banasura Sagar Dam, Edakkal Caves, Chembra Peak, Soochipara Waterfalls, Pookode Lake, Kuruva Island, Tholpetty Sanctuary, Thirunelli Temple.\n\nFor cab and timing, call caretaker Sreejith at +91 89436 66911.');
+      return res.sendStatus(200);
+    }
 
 
 // STEP 4 DONE - Next: Amenities + Webhook - Final
@@ -454,11 +458,7 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, 'Yes, Karaoke is available at Pachapp Pool Villa. Live music and Karaoke from 7 PM to 11 PM. Host Uday Hue is a music composer. Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000 on rent. For any assistance, please call caretaker Sreejith at +91 89436 66911.');
       return res.sendStatus(200);
     }    
-        // Nearby Tourist Places - website link
-    if(lower.includes('nearby') || lower.includes('near by') || lower.includes('tourist') || lower.includes('places to visit') || lower.includes('sightseeing') || lower.includes('what to see') || lower.includes('visit near') || lower.includes('attraction') || lower.includes('places around') || lower.includes('places to see') || lower.includes('where to go') || lower.includes('things to do') || lower.includes('what to visit') || lower.includes('tourist spots') || lower.includes('places to go') || lower.includes('see around') || lower.includes('visit in wayanad') || lower.includes('sight seeing')){
-      await sendText(from, 'See all nearby tourist places with photos and maps here:\nhttps://pachapp.green/here-around/\n\nTop places: Banasura Sagar Dam, Edakkal Caves, Chembra Peak, Soochipara Waterfalls, Pookode Lake, Kuruva Island, Tholpetty Sanctuary, Thirunelli Temple.\n\nFor cab and timing, call caretaker Sreejith at +91 89436 66911.');
-      return res.sendStatus(200);
-    }
+      
          // Help / Caretaker - always Sreejith
     if(lower.includes('help') || lower.includes('caretaker') || lower.includes('care taker') || lower.includes('assistance') || lower.includes('help line') || lower.includes('helpline') || lower.includes('contact') || lower.includes('call us') || lower.includes('direction') || lower.includes('how to reach') || lower.includes('reach') || lower.includes('location') || lower.includes('address') || lower.includes('guide')){
       await sendText(from, 'For any assistance, please call caretaker Sreejith at +91 89436 66911. He is available 24/7 and will guide you step-by-step.');
