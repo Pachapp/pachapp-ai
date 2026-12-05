@@ -233,7 +233,13 @@ if(t.includes('music') || t.includes('guitar') || t.includes('keyboard')) return
   if(t.includes('pet')) return 'Pet friendly (Rs 1000 pet charge). ' + FACILITIES;
   return '';
 }
-
+// Availability - simple, no Airtable, never crashes
+function getAvailabilityReply(lower) {
+  if (lower.includes('availab') || lower.includes('is it free') || lower.includes('free on') || lower.includes('open on')) {
+    return 'Please share your dates, e.g. Dec 9 for 2 nights, 8 people, and we will confirm availability.\n\nPrice: Weekday Rs 6400 / Weekend Rs 8000 / Festival Rs 9600 for 8 people. Extra Rs 800 per head beyond 8, max 20.\n\nBook here: https://pachapp-ai-1.onrender.com/booking-form.html\n\nFor all assistance, call caretaker Sreejith at +91 89436 66911.';
+  }
+  return null;
+}
 // ===== WEBHOOK - Guest DM only =====
 app.post('/webhook', async (req, res) => {
   try {
