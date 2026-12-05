@@ -352,7 +352,7 @@ app.post('/webhook', async (req,res)=>{
 
 // STEP 5A DONE - Next: 5B
         // Calendar request
-    if(lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')){
+        if(lower.includes('calendar') || lower.includes('calender')){
       const now = new Date();
       const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
       const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
