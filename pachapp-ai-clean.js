@@ -451,8 +451,7 @@ app.post('/webhook', async (req,res)=>{
     }
     // Malayalam / Manglish - force Manglish, never Hindi
     if(lower.includes('undo') || lower.includes('kittumo') || lower.includes('kittuo') || lower.includes('aano') || lower.includes('aanu') || lower.includes('evide') || lower.includes('engane') || lower.includes('entha') || lower.includes('eppo') || lower.includes('illa') || lower.includes('ille') || lower.includes('venam') || lower.includes('venda') || lower.includes('kittum') || lower.includes('malayalam') || lower.includes('manglish')){
-      const malReply = await grokReply('You must reply in Manglish only (Malayalam written in English letters). Never reply in Hindi, never reply in Tamil. Guest said: ' + text, mem);
-      if(malReply){ await sendText(from, malReply); return res.sendStatus(200); }
+            const malReply = await grokReply('Guest speaks Malayalam / Manglish. If you are 100% sure of Manglish words, reply in Manglish. If not sure, reply in English only. Never reply in Hindi, Tamil, Punjabi. Guest said: ' + text, mem);
     }
     // Grok fallback - same language
     const reply = await grokReply(text);
