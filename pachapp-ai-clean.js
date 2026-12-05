@@ -182,8 +182,9 @@ async function transcribeVoice(mediaId){
     form.append('model', 'whisper-large-v3');
     const r = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, ...form.getHeaders ? form.getHeaders() : {}}});
     return r.data && r.data.text ? r.data.text.trim() : '';
-  }catch(e){ console.log('VOICE ERROR ' + e.message); return ''; }
+ }catch(e){ console.log('VOICE ERROR ' + e.message); return ''; }
 }
+
 
 // ===== GROK - Hearty - Reply in same language as guest =====
 let groqReady = false;
@@ -243,8 +244,7 @@ if(t.includes('music') || t.includes('guitar') || t.includes('keyboard')) return
      
   if(t.includes('timing') || t.includes('time') || t.includes('check-in') || t.includes('checkin') || t.includes('checkout') || t.includes('check-out')) return 'Arrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n' + TIMINGS;
   if(t.includes('rule')) return RULES;
-  if(t.includes('waterfall') || t.includes('soochippara')) return 'Soochippara Waterfalls is nearby in Wayanad. ' + NEARBY;
-  if(t.includes('nearby') || t.includes('near ') || t.includes('place')) return NEARBY;
+  
   if(t.includes('parking')) return FACILITIES;
   if(t.includes('pet')) return 'Pet friendly (Rs 1000 pet charge). ' + FACILITIES;
   return '';
@@ -294,7 +294,7 @@ app.post('/webhook', async (req,res)=>{
     } else { return res.sendStatus(200); }
         const lower = text.toLowerCase();
     // Amenities - full list only for general question
-    if(lower.includes('amenit') || lower.includes('facilit') || lower.includes('what is there') || lower.includes('whats there') || lower.includes('what facilities')){
+    if(lower.includes('amenit') || lower.includes('facilit') || lower.includes('what facilities')){
       await sendText(from, AMENITIES_SUMMARY + '\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
