@@ -235,208 +235,67 @@ if(t.includes('music') || t.includes('guitar') || t.includes('keyboard')) return
 }
 
 // ===== WEBHOOK - Guest DM only =====
-app.post('/webhook', async (req,res)=>{
-  try{
-    // ... your code ...
-
-    const entry = req.body.entry && req.body.entry[0];
-    const changes = entry && entry.changes && entry.changes[0];
-    const value = changes && changes.value;
-    const msg = value && value.messages && value.messages[0];
-    if(!msg) return res.sendStatus(200);
+app.post('/webhook', async (req, res) => {
+  try {
+    const entry = req.body.entry?.[0];
+    const change = entry?.changes?.[0];
+    const msg = change?.value?.messages?.[0];
+    if (!msg) return res.sendStatus(200);
     const from = msg.from;
     const mem = getMem(from);
-    // English text only
-if(!msg || msg.type !== 'text'){
-  await sendText(from, 'Please type your message in English, e.g. Dec 9');
-  return res.sendStatus(200);
-}
-let text = msg.text.body || '';
-const lower = text.toLowerCase();
-    
-// Nearby Tourist Places - FIRST inside webhook
-if(lower.includes('nearby') || lower.includes('near by') || lower.includes('tourist') || lower.includes('places to visit') || lower.includes('sightseeing') || lower.includes('what to see') || lower.includes('visit near') || lower.includes('attraction') || lower.includes('places around') || lower.includes('places to see') || lower.includes('where to go') || lower.includes('things to do') || lower.includes('what to visit') || lower.includes('tourist spots') || lower.includes('places to go') || lower.includes('see around') || lower.includes('visit in wayanad') || lower.includes('sight seeing') || lower.includes('best place') || lower.includes('best tourist') || lower.includes('what is there to see') || lower.includes('any place to visit') || lower.includes('waterfall') || lower.includes('soochippara')){
-  await sendText(from, 'See all nearby tourist places with photos and maps here:\nhttps://pachapp.green/here-around/\n\nTop places: Banasura Sagar Dam, Edakkal Caves, Chembra Peak, Soochipara Waterfalls, Pookode Lake, Kuruva Island, Tholpetty Sanctuary, Thirunelli Temple.\n\nFor cab and timing, call caretaker Sreejith at +91 89436 66911.');
-  return res.sendStatus(200);
-  
-}
-    }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
-});
- 
-    // Single amenity - short answer only
-    if(lower.includes('wifi') || lower.includes('wi-fi')){ await sendText(from, 'Yes, Wi-Fi is available, free for all guests.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('parking')){ await sendText(from, 'Yes, free parking for 6 cars.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('pet')){ await sendText(from, 'Yes, pet friendly, Rs 1000 pet charge.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('pool')){ await sendText(from, 'Yes, private pool available. Pool timings 7 AM to 7 PM.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('kitchen')){ await sendText(from, 'Yes, private kitchen with stove, fridge, utensils, kettle.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('breakfast') || lower.includes('dinner') || lower.includes('food')){ await sendText(from, 'Yes, free and paid Breakfast / Dinner available. Please inform in advance.\n\nWhat dates are you planning?'); return res.sendStatus(200); }    
-           if(lower.includes('album') || lower.includes('which album') || lower.includes('which music') || lower.includes('youtube')){ await sendText(from, 'Host Uday Hue is a music composer. If he is there, he will play his own music album as live music.\n\nListen here: https://www.youtube.com/watch?v=7hxF0l5uJZM&list=RD7hxF0l5uJZM&start_radio=1\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('music') || lower.includes('live music') || lower.includes('dj') || lower.includes('keyboard') || lower.includes('guitar') || lower.includes('instrument')){ await sendText(from, 'Yes, live music till 11 PM. Host Uday Hue is a music composer - if he is there, he will play his own music album as live music. Music instruments on Rent - Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000. Music time: 7 PM to 11 PM. Ask which album for YouTube link.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('host') || lower.includes('owner') || lower.includes('who is') || lower.includes('whose villa')){ await sendText(from, 'Our hosts are Uday Hue, Reshma Uday, and Sarwaswa Uday. Host Uday Hue is a music composer.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-if(!msg || msg.type !== 'text'){
-  await sendText(from, 'Please type your message in English, e.g. Dec 9');
-  return res.sendStatus(200);
-    // Photos
-    const isPickup = lower.includes('pickup')
-    if(!isPickup && (lower.includes('photo') || lower.includes('photos') || lower.includes('image') || lower.includes('images') || lower.includes('pics') || lower.includes('picture') || lower.includes('pictures'))){
-      if(lower.includes('more')){
-        if(mem.photoCount===0){
-          mem.photoCount=1;
-          for(const p of SECOND_PHOTOS){ try{ await sendImage(from,p); }catch(e){ console.log('SEND IMAGE FAIL ' + p); } }
-          await sendText(from, 'These are 10 photos - 4 Rooms, 3 Pool, 3 Outdoor.\n\nWant all photos + videos? Type - more photos');
-          return res.sendStatus(200);
-        } else {
-          mem.photoCount=2;
-          await sendText(from, 'For all photos + videos, please visit our website:\n' + WEBSITE);
-          return res.sendStatus(200);
-        }
-      } else {
-        mem.photoCount=0;
-        for(const p of FIRST_PHOTOS){ try{ await sendImage(from,p); }catch(e){ console.log('SEND IMAGE FAIL ' + p); } }
-        await sendText(from, 'These are 3 photos - 1 Room, 1 Outdoor, 1 Pool.\n\nWant more photos? Type - more photos');
-        return res.sendStatus(200);
-      
-    }
-    // Pickup
-    if(isPickup){
-      await sendText(from, 'For pickup / drop, please WhatsApp / Call ' + QR_HELP_PHONE + ' - Our team will check and confirm.');
+
+    // English text only - no voice, no audio, no image
+    if (!msg || msg.type !== 'text') {
+      await sendText(from, 'Please type your message in English, e.g. Dec 9');
       return res.sendStatus(200);
     }
-    // Payment / QR
-    if(lower.includes('qr') || lower.includes('utr') || (lower.includes('payment') && lower.includes('international'))){
-      await sendText(from, QR_HELP_TEXT + '\n\n' + PIN_POINTS);
-      return res.sendStatus(200);
-    }
-        // Capacity - how many people can stay - all ways
-    if(lower.includes('how many people') || lower.includes('how many can') || lower.includes('exactly how many') || lower.includes('capacity') || lower.includes('max people') || lower.includes('people can stay') || lower.includes('guests') || lower.includes('how many guests') || lower.includes('how many fit') || lower.includes('people allowed') || lower.includes('can stay') || lower.includes('occupancy') || lower.includes('people fit')){
-      await sendText(from, 'Normally 8 people, Max 20 with extra bed. Full Villa Weekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600. Extra Rs 800 per head beyond 8.\n\nWhat dates are you planning?');
-      return res.sendStatus(200);
-    }
-       // Price - Full Villa only, form calculates total - if message also has a date, let Dates block handle it
-    if((lower.includes('price') || lower.includes('rate') || lower.includes('cost') || lower.includes('how much') || lower.includes('charge')) && parseDates(text).length===0){
-      if(mem.checkin && mem.checkout){
-        await sendText(from, 'For ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600. Normally 8 people, Max 20 with extra bed. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
-      } else {
-        await sendText(from, 'Full Villa - Weekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600. Normally 8 people, Max 20 with extra bed. Extra Rs 800 per head beyond 8.\n\nWhat dates are you planning?');
-      }
+    let text = msg.text?.body || '';
+    const lower = text.toLowerCase();
+
+    // Nearby Tourist Places - FIRST
+    if (lower.includes('nearby') || lower.includes('near by') || lower.includes('tourist') || lower.includes('places to visit') || lower.includes('sightseeing') || lower.includes('what to see') || lower.includes('visit near') || lower.includes('attraction') || lower.includes('places around') || lower.includes('places to see') || lower.includes('where to go') || lower.includes('things to do') || lower.includes('what to visit') || lower.includes('tourist spots') || lower.includes('places to go') || lower.includes('see around') || lower.includes('visit in wayanad') || lower.includes('sight seeing') || lower.includes('best place') || lower.includes('best tourist') || lower.includes('what is there to see') || lower.includes('any place to visit') || lower.includes('waterfall') || lower.includes('soochippara')) {
+      await sendText(from, 'See all nearby tourist places with photos and maps here:\nhttps://pachapp.green/here-around/\n\nTop places: Banasura Sagar Dam, Edakkal Caves, Chembra Peak, Soochipara Waterfalls, Pookode Lake, Kuruva Island, Tholpetty Sanctuary, Thirunelli Temple.\n\nFor cab and timing, call caretaker Sreejith at +91 89436 66911.');
       return res.sendStatus(200);
     }
 
-// STEP 5A DONE - Next: 5B
-        // Calendar request
-        if(lower.includes('calendar') || lower.includes('calender')){
-      const now = new Date();
-      const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
-      const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
-      const monthTitle = now.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-      await sendText(from, monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+    // Wi-Fi
+    if (lower.includes('wifi') || lower.includes('wi-fi')) {
+      await sendText(from, 'Yes, Wi-Fi is available, free for all guests.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
-    // Amenities - with booked-date fix
-    const amen = getAmenitiesAnswer(text);
-    if(amen){
-      if(mem.checkin && mem.checkout){
-        const avail = await checkAvailability(mem.checkin, mem.checkout);
-        if(!avail){
-          mem.checkin=null; mem.checkout=null; mem.villaType='';
-          const booked = await getBookedDaysForMonth(new Date().getFullYear(), new Date().getMonth());
-          const cal = buildWeekCalendar(new Date().getFullYear(), new Date().getMonth(), booked);
-          const monthTitle = new Date().toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-          await sendText(from, 'Sorry, that date is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
-          return res.sendStatus(200);
-        }
-        await sendText(from, 'Yes - Still AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa.\n\n' + amen + '\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
-        return res.sendStatus(200);
-      }
-      await sendText(from, amen + '\n\nWhat dates are you planning?');
-      return res.sendStatus(200);
-    }
-        // Dates + Availability + Calendar if booked - FIXED: never save booked date
-    const dates = parseDates(text);
-    if(dates.length>=1){
-      const cin = dates[0];
-      const cout = dates[1] || new Date(cin.getTime()+86400000);
-      const avail = await checkAvailability(cin, cout);
-      if(!avail){
-        mem.checkin=null; mem.checkout=null; mem.villaType='';
-        const booked = await getBookedDaysForMonth(cin.getFullYear(), cin.getMonth());
-        const cal = buildWeekCalendar(cin.getFullYear(), cin.getMonth(), booked);
-        const monthTitle = cin.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-        await sendText(from, 'Sorry, ' + fmt(cin) + ' is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
-        return res.sendStatus(200);
-      }
-      mem.checkin=cin; mem.checkout=cout; mem.villaType='Full Villa';
-      await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - Full Villa.\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
-      return res.sendStatus(200);
-    }
-// STEP 5B DONE - Next: 5C
-        // Calendar request
-            // Calendar request - only when NO date in message, let Dates handle date + available
-        if((lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')) && !text.match(/\d/)){
-      const now = new Date();
-      const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
-      const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
-      const monthTitle = now.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-      await sendText(from, monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
-      return res.sendStatus(200);
-    }
-   
-   
 
-// STEP 5B DONE - Next: 5C
-        // Vacancy / Pax - e.g. 14 adults 5 childrens - continuity, never ask date again if memory has date
-    if(lower.includes('vacan') || lower.includes('adult') || lower.includes('children') || lower.includes('child') || lower.includes('guest') || lower.includes('pax') || lower.includes('people') || lower.includes('person')){
-      if(mem.checkin && mem.checkout){
-        const avail = await checkAvailability(mem.checkin, mem.checkout);
-        if(!avail){
-          mem.checkin=null; mem.checkout=null; mem.villaType='';
-          const booked = await getBookedDaysForMonth(new Date().getFullYear(), new Date().getMonth());
-          const cal = buildWeekCalendar(new Date().getFullYear(), new Date().getMonth(), booked);
-          const monthTitle = new Date().toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-          await sendText(from, 'Sorry, that date is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
-          return res.sendStatus(200);
-        }
-        await sendText(from, 'Yes - Still AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa for ' + text + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
-        return res.sendStatus(200);
-      }
-      await sendText(from, 'What dates are you planning?');
+    // Pool
+    if (lower.includes('pool')) {
+      await sendText(from, 'Yes, private pool available. Pool timing 7 AM to 9 PM.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
-    // Book
-    if(lower.includes('book') || lower.includes('confirm') || lower.includes('reserve')){
-      if(mem.checkin && mem.checkout){
-        await sendText(from, 'Great - Booking form for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
-      } else {
-        await sendText(from, 'What dates are you planning?');
-      }
+
+    // Food
+    if (lower.includes('food') || lower.includes('breakfast') || lower.includes('dinner') || lower.includes('lunch')) {
+      await sendText(from, 'Food: Breakfast included. Lunch and dinner can be arranged on request. Veg and non-veg available.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
-    // Hi / Who are you
-    if(lower.includes('who are you') || lower === 'hi' || lower === 'hello' || lower === 'hey' || lower.startsWith('hi ') || lower.startsWith('hello ')){
-      await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!!');
+
+    // Games
+    if (lower.includes('game') || lower.includes('play') || lower.includes('carrom') || lower.includes('chess')) {
+      await sendText(from, 'Games available: Carrom, Chess, Badminton, Football, Indoor games.\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
-       // Karaoke
-    if(lower.includes('karaoke') || lower.includes('karoake')){
-      await sendText(from, 'Yes, Karaoke is available at Pachapp Pool Villa. Live music and Karaoke from 7 PM to 11 PM. Host Uday Hue is a music composer. Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000 on rent. For any assistance, please call caretaker Sreejith at +91 89436 66911.');
-      return res.sendStatus(200);
-    }    
-      
-         // Help / Caretaker - always Sreejith
-    if(lower.includes('help') || lower.includes('caretaker') || lower.includes('care taker') || lower.includes('assistance') || lower.includes('help line') || lower.includes('helpline') || lower.includes('contact') || lower.includes('call us') || lower.includes('direction') || lower.includes('how to reach') || lower.includes('reach') || lower.includes('location') || lower.includes('address') || lower.includes('guide')){
-      await sendText(from, 'For any assistance, please call caretaker Sreejith at +91 89436 66911. He is available 24/7 and will guide you step-by-step.');
+
+    // Amenities - full list
+    if (lower.includes('amenit') || lower.includes('facilit') || lower.includes('what is there') || lower.includes('what do you have')) {
+      await sendText(from, 'Pachapp Pool Villa, Wayanad\n\nPool: Private pool 7 AM to 9 PM\nRooms: 3 bedrooms, Hall, Kitchen\nFood: Breakfast included\nGames: Carrom, Chess, Badminton\nKaraoke: Yes\nLive Music: 7 PM to 11 PM, Host Uday Hue\nWi-Fi: Free\nParking: Free\n\nPrice: Weekday Rs 6400 / Weekend Rs 8000 / Festival Rs 9600 for 8 people. Extra Rs 800 per head beyond 8, max 20.\n\nBook here: https://pachapp-ai-1.onrender.com/booking-form.html\n\nFor all assistance, call caretaker Sreejith at +91 89436 66911.');
       return res.sendStatus(200);
     }
-    // English only - if not English, ask to type in English
-    if(text.match(/[\u0D00-\u0D7F\u0900-\u097F\u0B80-\u0BFF\u0A00-\u0A7F\u0B00-\u0B7F\u0C00-\u0C7F\u0600-\u06FF]/) || lower.includes('undo') || lower.includes('kittumo') || lower.includes('aano') || lower.includes('aanu') || lower.includes('evide') || lower.includes('hai kya') || lower.includes('irukka') || lower.includes('irukku')){
-      await sendText(from, 'Sorry, I understand English only. Please type in English. For any assistance, please call caretaker Sreejith at +91 89436 66911.');
+
+    // Booking / Price / Dates
+    if (lower.includes('price') || lower.includes('cost') || lower.includes('rate') || lower.includes('book') || lower.includes('available') || lower.includes('dec') || lower.includes('jan') || lower.includes('feb') || lower.includes('date')) {
+      await sendText(from, 'Pachapp Pool Villa, Wayanad\n\nPrice: Weekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8, max 20.\n\nPlease book here: https://pachapp-ai-1.onrender.com/booking-form.html\n\nFor all assistance, call caretaker Sreejith at +91 89436 66911.');
       return res.sendStatus(200);
     }
-    // English only
-    const reply = await grokReply('Reply in English only. Guest said: ' + text);
-    if(reply){ await sendText(from, reply); }
-    else { await sendText(from, 'What dates are you planning?'); }
+
+    // Fallback
+    await sendText(from, 'Hi, I am Hearty from Pachapp Pool Villa, Wayanad. Please type in English, e.g. Dec 9, or ask amenities, nearby places, price.\n\nFor all assistance, call caretaker Sreejith at +91 89436 66911.');
     return res.sendStatus(200);
-  }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
+  } catch (e) { console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
 });
-app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });      
