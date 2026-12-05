@@ -448,8 +448,28 @@ app.post('/webhook', async (req,res)=>{
     if(lower.includes('help') || lower.includes('caretaker') || lower.includes('care taker') || lower.includes('assistance') || lower.includes('help line') || lower.includes('helpline') || lower.includes('contact') || lower.includes('call us') || lower.includes('direction') || lower.includes('how to reach') || lower.includes('reach') || lower.includes('location') || lower.includes('address') || lower.includes('guide')){
       await sendText(from, 'For any assistance, please call caretaker Sreejith at +91 89436 66911. He is available 24/7 and will guide you step-by-step.');
       return res.sendStatus(200);
+  
+    }
+    // Malayalam / Manglish - force Manglish, never Hindi
+    if(lower.includes('undo') || lower.includes('kittumo') || lower.includes('kittuo') || lower.includes('aano') || lower.includes('aanu') || lower.includes('evide') || lower.includes('engane') || lower.includes('entha') || lower.includes('eppo') || lower.includes('illa') || lower.includes('ille') || lower.includes('venam') || lower.includes('venda') || lower.includes('kittum') || lower.includes('malayalam') || lower.includes('manglish')){
+      const malReply = await grokReply('You must reply in Manglish only (Malayalam written in English letters). Never reply in Hindi, never reply in Tamil, never reply in English script Hindi. Guest said: ' + text, mem);
+      if(malReply){ await sendText(from, malReply); return res.sendStatus(200); }
     }
   
+    // Grok fallback - same language
+      const reply = await grokReply(text);
+    }
+  
+    // Grok fallback - same language
+      const reply = await grokReply(text);
+  
+  
+    // Grok fallback - same language
+      const reply = await grokReply(text);
+    }
+  
+    // Grok fallback - same language
+      const reply = await grokReply(text);
     // Grok fallback - same language
       const reply = await grokReply(text);
     if(reply){ await sendText(from, reply); }
