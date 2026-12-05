@@ -321,3 +321,16 @@ async function checkDec5Fix(text, from) {
   }
   return "Yes, " + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + " is available. How many guests? How many nights? Shall I hold it?";
 }
+// --- FIX: "dec 5" alone = Availability question - Must ask Airtable FIRST ---
+async function checkDateOnlyFix(text, from) {
+  const d = parseDate(text);
+  if (!d) return null; // no date, not this fix
+  const lower = text.toLowerCase();
+  // If guest only sent a date, or date + available, treat as availability check
+  // Do NOT give price list before Airtable
+  const check = await checkAvailability(d, 1);
+  if (!check.available) {
+    return "Sorry, " + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + " is already booked.\n\nTry next date? Tell me another date and guests, I will check again.\n\nFor help: Caretaker Sreejith +91 894366911";
+  }
+  return "Yes, " + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + " is available. How many guests? How many nights? Shall I hold it?\n\nFor help: Caretaker Sreejith +91 894366911";
+}
