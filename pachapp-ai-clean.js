@@ -299,3 +299,5 @@ app.post('/webhook', async (req, res) => {
     return res.sendStatus(200);
   } catch (e) { console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
 });
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log('Server running on ' + PORT));
