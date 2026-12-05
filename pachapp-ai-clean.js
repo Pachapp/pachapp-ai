@@ -466,11 +466,18 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
     // Grok fallback - same language, or English
-    const reply = await grokReply('Reply in ' + lang + ' only. Never reply in any other Indian language. If not sure, reply in English only. Guest said: ' + text);
+        // English only - if not English, ask to type in English
+    if(text.match(/[\u0D00-\u0D7F\u0900-\u097F\u0B80-\u0BFF\u0A00-\u0A7F\u0B00-\u0B7F\u0C00-\u0C7F\u0600-\u06FF]/) || lower.includes('undo') || lower.includes('kittumo') || lower.includes('aano') || lower.includes('aanu') || lower.includes('evide') || lower.includes('hai kya') || lower.includes('irukka') || lower.includes('irukku')){
+      await sendText(from, 'Sorry, I understand English only. Please type in English. For any assistance, please call caretaker Sreejith at +91 89436 66911.');
+      return res.sendStatus(200);
+    }
+    // English only
+    const reply = await grokReply('Reply in English only. Guest said: ' + text);
     if(reply){ await sendText(from, reply); }
     else { await sendText(from, 'What dates are you planning?'); }
     return res.sendStatus(200);
-
+  }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
+});
 
 // Webhook verify
 app.get('/webhook', (req,res)=>{
