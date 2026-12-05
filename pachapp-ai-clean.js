@@ -444,11 +444,12 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!!');
       return res.sendStatus(200);
     }
-        // Karaoke
-    if(lower.includes('karaoke')){
-      await sendText(from, 'Yes, Karaoke is available at Pachapp Pool Villa. Live music and Karaoke from 7 PM to 11 PM. Host Uday Hue is a music composer and plays his own album if present. Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000 on rent. For any assistance, please call caretaker Sreejith at +91 89436 66911.');
+       // Karaoke
+    if(lower.includes('karaoke') || lower.includes('karoake')){
+      await sendText(from, 'Yes, Karaoke is available at Pachapp Pool Villa. Live music and Karaoke from 7 PM to 11 PM. Host Uday Hue is a music composer. Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000 on rent. For any assistance, please call caretaker Sreejith at +91 89436 66911.');
       return res.sendStatus(200);
-    }
+    }    
+    
          // Help / Caretaker - always Sreejith
     if(lower.includes('help') || lower.includes('caretaker') || lower.includes('care taker') || lower.includes('assistance') || lower.includes('help line') || lower.includes('helpline') || lower.includes('contact') || lower.includes('call us') || lower.includes('direction') || lower.includes('how to reach') || lower.includes('reach') || lower.includes('location') || lower.includes('address') || lower.includes('guide')){
       await sendText(from, 'For any assistance, please call caretaker Sreejith at +91 89436 66911. He is available 24/7 and will guide you step-by-step.');
