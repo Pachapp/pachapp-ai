@@ -253,7 +253,7 @@ app.post('/webhook', async (req,res)=>{
 let text = msg.text.body || '';
 const lower = text.toLowerCase();
 
-}
+
 
 // Nearby Tourist Places - FIRST inside webhook
 if(lower.includes('nearby') || lower.includes('near by') || lower.includes('tourist') || lower.includes('places to visit') || lower.includes('sightseeing') || lower.includes('what to see') || lower.includes('visit near') || lower.includes('attraction') || lower.includes('places around') || lower.includes('places to see') || lower.includes('where to go') || lower.includes('things to do') || lower.includes('what to visit') || lower.includes('tourist spots') || lower.includes('places to go') || lower.includes('see around') || lower.includes('visit in wayanad') || lower.includes('sight seeing') || lower.includes('best place') || lower.includes('best tourist') || lower.includes('what is there to see') || lower.includes('any place to visit') || lower.includes('waterfall') || lower.includes('soochippara')){
