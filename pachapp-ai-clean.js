@@ -209,27 +209,7 @@ async function sendText(to, body){
 async function sendImage(to, link, caption){
   await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{link:link, caption:caption||''}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
 }
-
-// ===== VOICE - Transcribe voice to text - all languages auto-detect =====
-async function transcribeVoice(mediaId){
-  try{
-    const metaRes = await MYHTTP.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}});
-    const mediaUrl = metaRes.data.url;
-    const audioRes = await MYHTTP.get(mediaUrl, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}, responseType:'arraybuffer'});
-    const form = new FormData();
-    form.append('file', new Blob([audioRes.data], {type:'audio/ogg'}), 'voice.ogg');
-    form.append('model', 'whisper-large-v3');
-    const r = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, ...form.getHeaders ? form.getHeaders() : {}}});
-    return r.data && r.data.text ? r.data.text.trim() : '';
-  }catch(e){ console.log('VOICE ERROR ' + e.message); return ''; }
-}
- // Nearby Tourist Places - website link - MUST BE FIRST
-    if(lower.includes('nearby') || lower.includes('near by') || lower.includes('tourist') || lower.includes('places to visit') || lower.includes('sightseeing') || lower.includes('what to see') || lower.includes('visit near') || lower.includes('attraction') || lower.includes('places around') || lower.includes('places to see') || lower.includes('where to go') || lower.includes('things to do') || lower.includes('what to visit') || lower.includes('tourist spots') || lower.includes('places to go') || lower.includes('see around') || lower.includes('visit in wayanad') || lower.includes('sight seeing') || lower.includes('best place') || lower.includes('best tourist') || lower.includes('what is there to see') || lower.includes('any place to visit') || lower.includes('waterfall') || lower.includes('soochippara')){
-      await sendText(from, 'See all nearby tourist places with photos and maps here:\nhttps://pachapp.green/here-around/\n\nTop places: Banasura Sagar Dam, Edakkal Caves, Chembra Peak, Soochipara Waterfalls, Pookode Lake, Kuruva Island, Tholpetty Sanctuary, Thirunelli Temple.\n\nFor cab and timing, call caretaker Sreejith at +91 89436 66911.');
-      return res.sendStatus(200);
-    }
-
-
+ 
 // STEP 4 DONE - Next: Amenities + Webhook - Final
 // ===== AMENITIES - Simple answers =====
 function getAmenitiesAnswer(text){
@@ -264,44 +244,20 @@ app.post('/webhook', async (req,res)=>{
     if(!msg) return res.sendStatus(200);
     const from = msg.from;
     const mem = getMem(from);
-    let text = '';
-        if(msg.type === 'text'){ text = msg.text.body || '';
-    } else if(msg.type === 'audio'){
-      try{
-        const mediaId = msg.audio && msg.audio.id;
-        const mediaRes = await MYHTTP.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}});
-        const mediaUrl = mediaRes.data && mediaRes.data.url;
-        const audioRes = await MYHTTP.get(mediaUrl, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}, responseType:'arraybuffer'});
-        const form = new FormData();
-        form.append('file', new Blob([audioRes.data], {type:'audio/ogg'}), 'voice.ogg');
-        form.append('model', 'whisper-large-v3');
-        const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer '+GROQ_API_KEY}});
-        text = (tr.data && tr.data.text) || '';
-        if(!text){ await sendText(from, 'Voice message received - please type your dates, e.g. Dec 9'); return res.sendStatus(200); }
-        console.log('VOICE TRANSCRIBED ' + from + ' : ' + text);
-            }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
-   
-    } else if(msg.type === 'audio'){
-      try{
-        const mediaId = msg.audio && msg.audio.id;
-        const mediaRes = await MYHTTP.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}});
-        const mediaUrl = mediaRes.data && mediaRes.data.url;
-        const audioRes = await MYHTTP.get(mediaUrl, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}, responseType:'arraybuffer'});
-        const form = new FormData();
-        form.append('file', new Blob([audioRes.data], {type:'audio/ogg'}), 'voice.ogg');
-        form.append('model', 'whisper-large-v3');
-        const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer '+GROQ_API_KEY}});
-        text = (tr.data && tr.data.text) || '';
-        if(!text){ await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
-        console.log('VOICE TRANSCRIBED ' + from + ' : ' + text);
-      }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
-    } else { return res.sendStatus(200); }
-        const lower = text.toLowerCase();
-    // Amenities - full list only for general question
-    if(lower.includes('amenit') || lower.includes('facilit') || lower.includes('what facilities')){
-      await sendText(from, AMENITIES_SUMMARY + '\n\nWhat dates are you planning?');
-      return res.sendStatus(200);
-    }
+  }
+  // English text only - no voice, no audio, no image
+if(!msg || msg.type !== 'text'){
+  await sendText(from, 'Please type your message in English, e.g. Dec 9');
+  return res.sendStatus(200);
+}
+let text = msg.text.body || '';
+const lower = text.toLowerCase();
+
+// Nearby Tourist Places - FIRST inside webhook
+if(lower.includes('nearby') || lower.includes('near by') || lower.includes('tourist') || lower.includes('places to visit') || lower.includes('sightseeing') || lower.includes('what to see') || lower.includes('visit near') || lower.includes('attraction') || lower.includes('places around') || lower.includes('places to see') || lower.includes('where to go') || lower.includes('things to do') || lower.includes('what to visit') || lower.includes('tourist spots') || lower.includes('places to go') || lower.includes('see around') || lower.includes('visit in wayanad') || lower.includes('sight seeing') || lower.includes('best place') || lower.includes('best tourist') || lower.includes('what is there to see') || lower.includes('any place to visit') || lower.includes('waterfall') || lower.includes('soochippara')){
+  await sendText(from, 'See all nearby tourist places with photos and maps here:\nhttps://pachapp.green/here-around/\n\nTop places: Banasura Sagar Dam, Edakkal Caves, Chembra Peak, Soochipara Waterfalls, Pookode Lake, Kuruva Island, Tholpetty Sanctuary, Thirunelli Temple.\n\nFor cab and timing, call caretaker Sreejith at +91 89436 66911.');
+  return res.sendStatus(200);
+}
     // Single amenity - short answer only
     if(lower.includes('wifi') || lower.includes('wi-fi')){ await sendText(from, 'Yes, Wi-Fi is available, free for all guests.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(lower.includes('parking')){ await sendText(from, 'Yes, free parking for 6 cars.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
