@@ -515,8 +515,8 @@ app.post('/api/bookings', async (req,res)=>{
     return res.json({ok:true, id: r.data.id});
   }catch(e){ console.log('AIRTABLE BOOKING ERROR ' + e.message); return res.json({ok:false, error: e.message}); }
 });
-app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
     }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
 });
+app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
