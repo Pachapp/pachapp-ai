@@ -518,3 +518,5 @@ app.post('/api/bookings', async (req,res)=>{
 app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
+    }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
+});
