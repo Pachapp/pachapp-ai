@@ -252,9 +252,7 @@ app.post('/webhook', async (req,res)=>{
 
 let text = msg.text.body || '';
 const lower = text.toLowerCase();
-if(!msg || msg.type !== 'text'){
-  await sendText(from, 'Please type your message in English, e.g. Dec 9');
-  return res.sendStatus(200);
+
 }
 
 // Nearby Tourist Places - FIRST inside webhook
@@ -272,7 +270,9 @@ if(lower.includes('nearby') || lower.includes('near by') || lower.includes('tour
            if(lower.includes('album') || lower.includes('which album') || lower.includes('which music') || lower.includes('youtube')){ await sendText(from, 'Host Uday Hue is a music composer. If he is there, he will play his own music album as live music.\n\nListen here: https://www.youtube.com/watch?v=7hxF0l5uJZM&list=RD7hxF0l5uJZM&start_radio=1\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(lower.includes('music') || lower.includes('live music') || lower.includes('dj') || lower.includes('keyboard') || lower.includes('guitar') || lower.includes('instrument')){ await sendText(from, 'Yes, live music till 11 PM. Host Uday Hue is a music composer - if he is there, he will play his own music album as live music. Music instruments on Rent - Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000. Music time: 7 PM to 11 PM. Ask which album for YouTube link.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(lower.includes('host') || lower.includes('owner') || lower.includes('who is') || lower.includes('whose villa')){ await sendText(from, 'Our hosts are Uday Hue, Reshma Uday, and Sarwaswa Uday. Host Uday Hue is a music composer.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-
+if(!msg || msg.type !== 'text'){
+  await sendText(from, 'Please type your message in English, e.g. Dec 9');
+  return res.sendStatus(200);
     // Photos
     const isPickup = lower.includes('pickup')
     if(!isPickup && (lower.includes('photo') || lower.includes('photos') || lower.includes('image') || lower.includes('images') || lower.includes('pics') || lower.includes('picture') || lower.includes('pictures'))){
