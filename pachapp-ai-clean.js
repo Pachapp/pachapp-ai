@@ -246,20 +246,23 @@ app.post('/webhook', async (req,res)=>{
     if(!msg) return res.sendStatus(200);
     const from = msg.from;
     const mem = getMem(from);
-    }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
-});
-  // English text only - no voice, no audio, no image
-
+    // English text only
+if(!msg || msg.type !== 'text'){
+  await sendText(from, 'Please type your message in English, e.g. Dec 9');
+  return res.sendStatus(200);
+}
 let text = msg.text.body || '';
 const lower = text.toLowerCase();
-
-
-
+    
 // Nearby Tourist Places - FIRST inside webhook
 if(lower.includes('nearby') || lower.includes('near by') || lower.includes('tourist') || lower.includes('places to visit') || lower.includes('sightseeing') || lower.includes('what to see') || lower.includes('visit near') || lower.includes('attraction') || lower.includes('places around') || lower.includes('places to see') || lower.includes('where to go') || lower.includes('things to do') || lower.includes('what to visit') || lower.includes('tourist spots') || lower.includes('places to go') || lower.includes('see around') || lower.includes('visit in wayanad') || lower.includes('sight seeing') || lower.includes('best place') || lower.includes('best tourist') || lower.includes('what is there to see') || lower.includes('any place to visit') || lower.includes('waterfall') || lower.includes('soochippara')){
   await sendText(from, 'See all nearby tourist places with photos and maps here:\nhttps://pachapp.green/here-around/\n\nTop places: Banasura Sagar Dam, Edakkal Caves, Chembra Peak, Soochipara Waterfalls, Pookode Lake, Kuruva Island, Tholpetty Sanctuary, Thirunelli Temple.\n\nFor cab and timing, call caretaker Sreejith at +91 89436 66911.');
   return res.sendStatus(200);
+  
 }
+    }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
+});
+ 
     // Single amenity - short answer only
     if(lower.includes('wifi') || lower.includes('wi-fi')){ await sendText(from, 'Yes, Wi-Fi is available, free for all guests.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(lower.includes('parking')){ await sendText(from, 'Yes, free parking for 6 cars.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
