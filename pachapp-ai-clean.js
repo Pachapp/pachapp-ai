@@ -238,8 +238,7 @@ if(t.includes('music') || t.includes('guitar') || t.includes('keyboard')) return
 app.post('/webhook', async (req,res)=>{
   try{
     // ... your code ...
-  }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
-});
+
     const entry = req.body.entry && req.body.entry[0];
     const changes = entry && entry.changes && entry.changes[0];
     const value = changes && changes.value;
@@ -292,7 +291,7 @@ if(lower.includes('nearby') || lower.includes('near by') || lower.includes('tour
         for(const p of FIRST_PHOTOS){ try{ await sendImage(from,p); }catch(e){ console.log('SEND IMAGE FAIL ' + p); } }
         await sendText(from, 'These are 3 photos - 1 Room, 1 Outdoor, 1 Pool.\n\nWant more photos? Type - more photos');
         return res.sendStatus(200);
-      }
+      
     }
     // Pickup
     if(isPickup){
