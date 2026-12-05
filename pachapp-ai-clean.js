@@ -340,6 +340,11 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, QR_HELP_TEXT + '\n\n' + PIN_POINTS);
       return res.sendStatus(200);
     }
+        // Capacity - how many people can stay - all ways
+    if(lower.includes('how many people') || lower.includes('how many can') || lower.includes('exactly how many') || lower.includes('capacity') || lower.includes('max people') || lower.includes('people can stay') || lower.includes('guests') || lower.includes('how many guests') || lower.includes('how many fit') || lower.includes('people allowed') || lower.includes('can stay') || lower.includes('occupancy') || lower.includes('people fit')){
+      await sendText(from, 'Normally 8 people, Max 20 with extra bed. Full Villa Weekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600. Extra Rs 800 per head beyond 8.\n\nWhat dates are you planning?');
+      return res.sendStatus(200);
+    }
        // Price - Full Villa only, form calculates total - if message also has a date, let Dates block handle it
     if((lower.includes('price') || lower.includes('rate') || lower.includes('cost') || lower.includes('how much') || lower.includes('charge')) && parseDates(text).length===0){
       if(mem.checkin && mem.checkout){
