@@ -237,6 +237,9 @@ if(t.includes('music') || t.includes('guitar') || t.includes('keyboard')) return
 // ===== WEBHOOK - Guest DM only =====
 app.post('/webhook', async (req,res)=>{
   try{
+    // ... your code ...
+  }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
+});
     const entry = req.body.entry && req.body.entry[0];
     const changes = entry && entry.changes && entry.changes[0];
     const value = changes && changes.value;
@@ -244,7 +247,8 @@ app.post('/webhook', async (req,res)=>{
     if(!msg) return res.sendStatus(200);
     const from = msg.from;
     const mem = getMem(from);
-  }
+    }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
+});
   // English text only - no voice, no audio, no image
 if(!msg || msg.type !== 'text'){
   await sendText(from, 'Please type your message in English, e.g. Dec 9');
