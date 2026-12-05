@@ -453,13 +453,23 @@ app.post('/webhook', async (req,res)=>{
     if(lower.includes('undo') || lower.includes('kittumo') || lower.includes('kittuo') || lower.includes('aano') || lower.includes('aanu') || lower.includes('evide') || lower.includes('engane') || lower.includes('entha') || lower.includes('eppo') || lower.includes('illa') || lower.includes('ille') || lower.includes('venam') || lower.includes('venda') || lower.includes('kittum') || lower.includes('malayalam') || lower.includes('manglish')){
             const malReply = await grokReply('Guest speaks Malayalam / Manglish. If you are 100% sure of Manglish words, reply in Manglish. If not sure, reply in English only. Never reply in Hindi, Tamil, Punjabi. Guest said: ' + text, mem);
     }
-    // Grok fallback - same language
-    const reply = await grokReply(text);
+       // Perfect language rule - clear or English only
+    let lang = 'english';
+    if(text.match(/[\u0D00-\u0D7F]/) || lower.includes('undo') || lower.includes('kittumo') || lower.includes('aano') || lower.includes('aanu') || lower.includes('evide') || lower.includes('engane') || lower.includes('entha')) lang = 'manglish';
+    else if(text.match(/[\u0900-\u097F]/) || lower.includes('hai kya') || lower.includes('ko room') || lower.includes('kya hai') || lower.includes('chahiye')) lang = 'hinglish';
+    else if(text.match(/[\u0B80-\u0BFF]/) || lower.includes('irukka') || lower.includes('irukku') || lower.includes('eppo') || lower.includes('enga')) lang = 'tanglish';
+    else if(text.match(/[\u0A00-\u0A7F]/) || text.match(/[\u0B00-\u0B7F]/) || text.match(/[\u0C00-\u0C7F]/)) lang = 'unclear';
+    else if(lower.match(/^[a-z0-9 ,?.!]+$/)) lang = 'english';
+
+    if(lang === 'unclear'){
+      await sendText(from, 'Sorry, I could not understand your language clearly. Please type in English. For any assistance, please call caretaker Sreejith at +91 89436 66911.');
+      return res.sendStatus(200);
+    }
+    // Grok fallback - same language, or English
+    const reply = await grokReply('Reply in ' + lang + ' only. Never reply in any other Indian language. If not sure, reply in English only. Guest said: ' + text);
     if(reply){ await sendText(from, reply); }
     else { await sendText(from, 'What dates are you planning?'); }
     return res.sendStatus(200);
-  }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
-});
 
 
 // Webhook verify
