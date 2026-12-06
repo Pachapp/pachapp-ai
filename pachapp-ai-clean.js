@@ -504,27 +504,4 @@ app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Gu
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
 
-    // Calendar request
-    if(lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')){
-      const now = new Date();
-      const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
-      const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
-      const monthTitle = now.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-      let topLine = '';
-      const reqDates = parseDates(text);
-      if(reqDates && reqDates.length > 0){
-        const req = reqDates[0];
-        if(req.getFullYear() === now.getFullYear() && req.getMonth() === now.getMonth()){
-          const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-          const dateShort = monthNames[req.getMonth()] + ' ' + req.getDate();
-          if(booked.has(req.getDate())){
-            topLine = 'Sorry, ' + dateShort + ' is NOT available - already booked.\n\n';
-          } else {
-            topLine = 'Yes, ' + dateShort + ' is available.\n\n';
-          }
-        }
-      }
-      await sendText(from, monthTitle + '\n\n' + topLine + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
-      return res.sendStatus(200);
-    }
-
+  
