@@ -558,6 +558,12 @@ sendText = async function(to, msg){
     msg = 'I did not understand your message.\n\nPlease Type in English.';
     return _oldSendText(to, msg);
   }
+  // Telugu - Block always
+  const _hasTelugu = /[\u0C00-\u0C7F]/.test(msg);
+  if(_hasTelugu){
+    msg = 'I did not understand your message.\n\nPlease Type in English.';
+    return _oldSendText(to, msg);
+  }
   // Tourist - Kalpetta / 2 km without link -> link only
   if( (_lowMsg.includes('kalpetta') || _lowMsg.includes('2 km') || _lowMsg.includes('2 kilometer') || _lowMsg.includes('tourist place')) && !_lowMsg.includes('here-around') ){
     msg = 'For tourist places nearby, please check here:\nhttps://pachapp.green/here-around/';
@@ -581,4 +587,3 @@ sendText = async function(to, msg){
   }
   return _oldSendText(to, msg);
 };
-
