@@ -541,5 +541,17 @@ app.post('/api/bookings', async (req,res)=>{
 app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
+// ===== FINAL - Block ANY other language REPLY, only English or Malayalam =====
+const _oldSendText = sendText;
+sendText = async function(to, msg){
+  const _hasOtherIndian = /[\u0900-\u0CFF]/.test(msg);
+  const _hasMalayalam = /[\u0D00-\u0D7F]/.test(msg);
+  const _hasEnglish = /[A-Za-z]/.test(msg);
+  // If reply has Punjabi / Tamil / Hindi / etc. and NO Malayalam, it is wrong language -> replace with English
+  if(_hasOtherIndian && !_hasMalayalam){
+    msg = 'I did not understand your message.\n\nPlease Type in English.';
+  }
+  return _oldSendText(to, msg);
+};
 
   
