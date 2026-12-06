@@ -503,3 +503,18 @@ app.post('/api/bookings', async (req,res)=>{
 app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
+// --- FIX: Top line for Dec 10 - Keep old calendar, just add top line ---
+const fallbackReplyOld = fallbackReply;
+function fallbackReply(text, isGroup) {
+  const reply = fallbackReplyOld(text, isGroup);
+  const d = parseDate(text);
+  if (!d) return reply;
+  const dateShort = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  if (reply.includes(dateShort + "❌") || reply.includes(dateShort + " ❌")) {
+    return "Sorry, " + dateShort + " is NOT available - already booked.\n\n" + reply;
+  }
+  if (reply.includes(dateShort + "✅") || reply.includes(dateShort + " ✅")) {
+    return "Yes, " + dateShort + " is available.\n\n" + reply;
+  }
+  return reply;
+}
