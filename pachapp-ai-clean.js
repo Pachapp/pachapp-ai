@@ -288,16 +288,15 @@ app.post('/webhook', async (req,res)=>{
         form.append('model', 'whisper-large-v3');
         const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer '+GROQ_API_KEY}});
         text = (tr.data && tr.data.text) || '';
-        // ===== CONFUSION CHECK - FINAL - Malayalam confused with Tamil/other -> English =====
-    const _hasMalayalam = /[\u0D00-\u0D7F]/.test(text);
-    const _hasOtherIndian = /[\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0980-\u09FF]/.test(text);
-    const _lowText = text.toLowerCase();
-    const _otherWords = ['vanakkam','eppadi','enna','evlo','enga','eppo','yenna','kya','kahan','kidhar','aap','tum','mera','tera','kaise','kab','kyun','ela','enti','ekkada','nenu','neevu','yava','hege','yelli','yaake'];
-    const _hasOtherWord = _otherWords.some(w => _lowText.includes(w));
-    if( (_hasMalayalam && _hasOtherIndian) || (_hasOtherIndian && !_hasMalayalam) || _hasOtherWord ){
-      await sendText(from, 'I am confused between Malayalam and another Indian language.\n\nPlease Type in English.');
-      return res.sendStatus(200);
-    }
+              // FINAL RULE - If Malayalam voice not understood, ONLY English, never any other language
+        const _voiceLang = (tr.data && (tr.data.language || tr.data.detected_language)) || '';
+        const _voiceLangLower = String(_voiceLang).toLowerCase();
+        const _isPureMalayalam = /^[\u0D00-\u0D7F\s.,?!'’"0-9-]+$/.test(text);
+        const _isPureEnglish = /^[A-Za-z\s.,?!'’"0-9-]+$/.test(text) && (_voiceLangLower === 'en' || _voiceLangLower === 'english' || _voiceLangLower === '');
+        if(!_isPureMalayalam && !_isPureEnglish){
+          await sendText(from, 'I did not understand your Malayalam voice message.\n\nPlease Type in English.');
+          return res.sendStatus(200);
+        }
         if(!text){ await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
         console.log('VOICE TRANSCRIBED ' + from + ' : ' + text);
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
