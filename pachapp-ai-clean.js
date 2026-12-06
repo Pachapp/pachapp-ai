@@ -541,17 +541,15 @@ app.post('/api/bookings', async (req,res)=>{
 app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
-// ===== FINAL - Block ANY other language REPLY, only English or Malayalam =====
-// ===== FINAL - Block ANY other language REPLY, only English or Malayalam =====
+
+// ===== FINAL - Block only foreign languages, allow Hindi / Tamil / Malayalam =====
 const _oldSendText = sendText;
 sendText = async function(to, msg){
-  const _hasOtherIndian = /[\u0900-\u0CFF]/.test(msg);
-  const _hasMalayalam = /[\u0D00-\u0D7F]/.test(msg);
   const _hasAccentedLatin = /[\u00C0-\u00FF]/.test(msg);
   const _lowMsg = msg.toLowerCase();
-  const _nonEnglishWords = ['ciao','mi dispiace','non sono','grazie','prego','scusa','per favore','vuoi sapere','potresti','gentilmente','dove','quando','perche','perché','cosa','come stai','buongiorno','buonasera','hola','gracias','por favor','lo siento','bonjour','merci','bitte','danke','hallo','obrigado','olá','boa'];
+  const _nonEnglishWords = ['ciao','mi dispiace','non sono','grazie','prego','scusa','per favore','vuoi sapere','potresti','gentilmente','buongiorno','buonasera','hola','gracias','por favor','lo siento','bonjour','merci','bitte','danke','hallo','obrigado','olá','boa','halo','saya rasa','tidak terdaftar','tidak','daftar layanan','tersedia','namun','membantu anda','terima kasih'];
   const _hasNonEnglishWord = _nonEnglishWords.some(w => _lowMsg.includes(w));
-  if( (_hasOtherIndian && !_hasMalayalam) || _hasAccentedLatin || _hasNonEnglishWord ){
+  if(_hasAccentedLatin || _hasNonEnglishWord){
     msg = 'I did not understand your message.\n\nPlease Type in English.';
   }
   return _oldSendText(to, msg);
