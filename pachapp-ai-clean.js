@@ -288,10 +288,10 @@ app.post('/webhook', async (req,res)=>{
         form.append('model', 'whisper-large-v3');
         const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer '+GROQ_API_KEY}});
         text = (tr.data && tr.data.text) || '';
-                // Voice confusion - Malayalam voice confused with other Indian language voice
+                     // Voice confusion - Malayalam voice heard as other Indian language
         const _voiceHasMalayalam = /[\u0D00-\u0D7F]/.test(text);
         const _voiceHasOtherIndian = /[\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0980-\u09FF]/.test(text);
-        if(_voiceHasMalayalam && _voiceHasOtherIndian){
+        if( (_voiceHasMalayalam && _voiceHasOtherIndian) || (_voiceHasOtherIndian && !_voiceHasMalayalam) ){
           await sendText(from, 'I am confused between Malayalam and another Indian language in your voice message.\n\nPlease Type in English.');
           return res.sendStatus(200);
         }
