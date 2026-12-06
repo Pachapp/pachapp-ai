@@ -541,6 +541,7 @@ app.post('/api/bookings', async (req,res)=>{
 app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
+
 // ===== NEW LANGUAGE + TOURIST GUARD - Only this block =====
 const _oldSendText = sendText;
 sendText = async function(to, msg){
@@ -551,12 +552,18 @@ sendText = async function(to, msg){
     msg = 'I did not understand your message.\n\nPlease Type in English.';
     return _oldSendText(to, msg);
   }
+  // Tamil - Block always
+  const _hasTamil = /[\u0B80-\u0BFF]/.test(msg);
+  if(_hasTamil){
+    msg = 'I did not understand your message.\n\nPlease Type in English.';
+    return _oldSendText(to, msg);
+  }
   // Tourist - Kalpetta / 2 km without link -> link only
   if( (_lowMsg.includes('kalpetta') || _lowMsg.includes('2 km') || _lowMsg.includes('2 kilometer') || _lowMsg.includes('tourist place')) && !_lowMsg.includes('here-around') ){
     msg = 'For tourist places nearby, please check here:\nhttps://pachapp.green/here-around/';
     return _oldSendText(to, msg);
   }
-  // Malayalam question not recognized -> English only, never Hindi / Tamil
+  // Malayalam question not recognized -> English only, never Hindi
   if(globalThis.lastUserWasMalayalam){
     const _hasOtherIndian = /[\u0900-\u0CFF]/.test(msg);
     const _hasMalayalam = /[\u0D00-\u0D7F]/.test(msg);
@@ -574,3 +581,4 @@ sendText = async function(to, msg){
   }
   return _oldSendText(to, msg);
 };
+
