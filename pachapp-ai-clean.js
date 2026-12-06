@@ -541,17 +541,17 @@ app.post('/api/bookings', async (req,res)=>{
 app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
-// ===== FINAL - Malayalam not recognized -> English only, Hindi allowed for Hindi questions =====
+// ===== NEW LANGUAGE + TOURIST GUARD - Only this block, no other language fix =====
 const _oldSendText = sendText;
 sendText = async function(to, msg){
   const _lowMsg = msg.toLowerCase();
-  // Tourist - if reply says Kalpetta / 2 km without link, replace with link only
+  // Tourist - Kalpetta / 2 km without link -> link only
   if( (_lowMsg.includes('kalpetta') || _lowMsg.includes('2 km') || _lowMsg.includes('2 kilometer') || _lowMsg.includes('tourist place')) && !_lowMsg.includes('here-around') ){
     msg = 'For tourist places nearby, please check here:\nhttps://pachapp.green/here-around/';
     return _oldSendText(to, msg);
   }
-  // If question was Malayalam, reply must be Malayalam or English only, never Hindi / Tamil / Punjabi
-  if(lastUserWasMalayalam){
+  // Malayalam question not recognized -> English only, never Hindi / Tamil / Punjabi
+  if(globalThis.lastUserWasMalayalam){
     const _hasOtherIndian = /[\u0900-\u0CFF]/.test(msg);
     const _hasMalayalam = /[\u0D00-\u0D7F]/.test(msg);
     if(_hasOtherIndian && !_hasMalayalam){
@@ -559,7 +559,7 @@ sendText = async function(to, msg){
       return _oldSendText(to, msg);
     }
   }
-  // Foreign - Italian / Indonesian only
+  // Foreign - Italian / Indonesian only, NOT Hindi
   const _hasAccentedLatin = /[\u00C0-\u00FF]/.test(msg);
   const _nonEnglishWords = ['ciao','mi dispiace','non sono','grazie','prego','scusa','per favore','vuoi sapere','potresti','gentilmente','buongiorno','buonasera','hola','gracias','por favor','lo siento','bonjour','merci','bitte','danke','hallo','obrigado','olá','boa','halo','saya rasa','tidak terdaftar','tidak','daftar layanan','tersedia','namun','membantu anda','terima kasih'];
   const _hasNonEnglishWord = _nonEnglishWords.some(w => _lowMsg.includes(w));
