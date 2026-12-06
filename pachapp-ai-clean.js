@@ -293,12 +293,9 @@ app.post('/webhook', async (req,res)=>{
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
     } else { return res.sendStatus(200); }
         const lower = text.toLowerCase();
-
-            
-
+    
     // ===== TOURIST PLACES - ALL QUESTIONS -> ONE ANSWER =====
-    const TOURIST_QUESTIONS = [
-    ...
+    const _isTouristQ = lower.includes('tourist') || lower.includes('sightseeing') || lower.includes('places to visit') || lower.includes('places to see') || lower.includes('tourist spots') || lower.includes('attraction') || lower.includes('best place') || lower.includes('waterfall') || lower.includes('tea plantation') || lower.includes('view point') || lower.includes('viewpoint') || lower.includes('day trip') || (lower.includes('nearby') && (lower.includes('place') || lower.includes('visit') || lower.includes('see') || lower.includes('do') || lower.includes('go'))) || (lower.includes('near by') && lower.includes('place'));
     if(_isTouristQ){
       await sendText(from, 'Here are all tourist places near our villa:\nhttps://pachapp.green/here-around/\n\nWhat dates are you planning?');
       return res.sendStatus(200);
