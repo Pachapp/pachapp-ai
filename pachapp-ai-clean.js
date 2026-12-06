@@ -288,13 +288,26 @@ app.post('/webhook', async (req,res)=>{
         form.append('model', 'whisper-large-v3');
         const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer '+GROQ_API_KEY}});
         text = (tr.data && tr.data.text) || '';
+                // Voice confusion - Malayalam voice confused with other Indian language voice
+        const _voiceHasMalayalam = /[\u0D00-\u0D7F]/.test(text);
+        const _voiceHasOtherIndian = /[\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0980-\u09FF]/.test(text);
+        if(_voiceHasMalayalam && _voiceHasOtherIndian){
+          await sendText(from, 'I am confused between Malayalam and another Indian language in your voice message.\n\nPlease Type in English.');
+          return res.sendStatus(200);
+        }
         if(!text){ await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
         console.log('VOICE TRANSCRIBED ' + from + ' : ' + text);
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
     } else { return res.sendStatus(200); }
         const lower = text.toLowerCase();
     
-    // ===== TOURIST PLACES - ALL QUESTIONS -> ONE ANSWER =====
+        // ===== CONFUSION CHECK - Malayalam mixed with other Indian language -> English =====
+    const _hasMalayalam = /[\u0D00-\u0D7F]/.test(text);
+    const _hasOtherIndian = /[\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0980-\u09FF]/.test(text);
+    if(_hasMalayalam && _hasOtherIndian){
+      await sendText(from, 'I am confused between Malayalam and another Indian language.\n\nPlease Type in English.');
+      return res.sendStatus(200);
+    }    // ===== TOURIST PLACES - ALL QUESTIONS -> ONE ANSWER =====
     const _isTouristQ = lower.includes('tourist') || lower.includes('sightseeing') || lower.includes('places to visit') || lower.includes('places to see') || lower.includes('tourist spots') || lower.includes('attraction') || lower.includes('best place') || lower.includes('waterfall') || lower.includes('tea plantation') || lower.includes('view point') || lower.includes('viewpoint') || lower.includes('day trip') || (lower.includes('nearby') && (lower.includes('place') || lower.includes('visit') || lower.includes('see') || lower.includes('do') || lower.includes('go'))) || (lower.includes('near by') && lower.includes('place'));
     if(_isTouristQ){
       await sendText(from, 'Here are all tourist places near our villa:\nhttps://pachapp.green/here-around/\n\nWhat dates are you planning?');
