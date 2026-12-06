@@ -288,13 +288,17 @@ app.post('/webhook', async (req,res)=>{
         form.append('model', 'whisper-large-v3');
         const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer '+GROQ_API_KEY}});
         text = (tr.data && tr.data.text) || '';
-            // Voice confusion - Malayalam voice heard as other language - STRONG CHECK
+         // Voice confusion - STRONGEST - Malayalam voice heard as other language
         const _voiceHasMalayalam = /[\u0D00-\u0D7F]/.test(text);
         const _voiceHasOtherIndian = /[\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0980-\u09FF]/.test(text);
         const _voiceLang = (tr.data && (tr.data.language || tr.data.detected_language)) || '';
         const _voiceLangLower = String(_voiceLang).toLowerCase();
         const _isOtherLang = _voiceLangLower && _voiceLangLower !== 'en' && _voiceLangLower !== 'english' && _voiceLangLower !== 'ml' && _voiceLangLower !== 'malayalam' && _voiceLangLower !== 'mal';
-        if( (_voiceHasMalayalam && _voiceHasOtherIndian) || (_voiceHasOtherIndian && !_voiceHasMalayalam) || _isOtherLang ){
+        const _lowVoice = text.toLowerCase();
+        const _otherWords = ['vanakkam','eppadi','enna','evlo','enga','eppo','yenna','kya','kahan','kidhar','aap','tum','mera','tera','kaise','kab','kyun','ela','enti','ekkada','elaa','nenu','neevu','yava','hege','yelli','yaake','tamil','telugu','hindi','kannada'];
+        const _hasOtherWord = _otherWords.some(w => _lowVoice.includes(w));
+        const _hasNonEnglishNonMalayalam = /[^\x00-\x7F\u0D00-\u0D7F\s.,?!'’"0-9-]/.test(text);
+        if( (_voiceHasMalayalam && _voiceHasOtherIndian) || (_voiceHasOtherIndian && !_voiceHasMalayalam) || _isOtherLang || _hasOtherWord || _hasNonEnglishNonMalayalam ){
           await sendText(from, 'I am confused between Malayalam and another Indian language in your voice message.\n\nPlease Type in English.');
           return res.sendStatus(200);
         }
