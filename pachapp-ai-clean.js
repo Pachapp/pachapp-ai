@@ -503,3 +503,24 @@ app.post('/api/bookings', async (req,res)=>{
 app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
+
+// --- FIX V3 VALIDATED: Top line - Uses real names parseDates + buildWeekCalendar ---
+let _lastRequestedDate = null;
+const _oldParseDates = parseDates;
+parseDates = function(text) {
+  const dates = _oldParseDates(text);
+  if (dates && dates.length > 0) _lastRequestedDate = dates[0];
+  return dates;
+};
+const _oldBuildWeekCalendar = buildWeekCalendar;
+buildWeekCalendar = function(year, month, bookedSet) {
+  const calendar = _oldBuildWeekCalendar(year, month, bookedSet);
+  if (!_lastRequestedDate) return calendar;
+  if (_lastRequestedDate.getFullYear() !== year || _lastRequestedDate.getMonth() !== month) return calendar;
+  const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const dateShort = monthNames[month] + ' ' + _lastRequestedDate.getDate();
+  if (bookedSet.has(_lastRequestedDate.getDate())) {
+    return "Sorry, " + dateShort + " is NOT available - already booked.\n\n" + calendar;
+  }
+  return "Yes, " + dateShort + " is available.\n\n" + calendar;
+};
