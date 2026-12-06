@@ -293,6 +293,18 @@ app.post('/webhook', async (req,res)=>{
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
     } else { return res.sendStatus(200); }
         const lower = text.toLowerCase();
+
+            
+
+    // ===== TOURIST PLACES - ALL QUESTIONS -> ONE ANSWER =====
+    const TOURIST_QUESTIONS = [
+    ...
+    if(_isTouristQ){
+      await sendText(from, 'Here are all tourist places near our villa:\nhttps://pachapp.green/here-around/\n\nWhat dates are you planning?');
+      return res.sendStatus(200);
+    }
+
+    // Amenities - full list only for general question
     // Amenities - full list only for general question
     if(lower.includes('amenit') || lower.includes('facilit') || lower.includes('what is there') || lower.includes('whats there') || lower.includes('what facilities')){
       await sendText(from, AMENITIES_SUMMARY + '\n\nWhat dates are you planning?');
