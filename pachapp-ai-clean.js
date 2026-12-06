@@ -366,13 +366,17 @@ app.post('/webhook', async (req,res)=>{
       const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
       const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
       const monthTitle = now.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-            let topLine = '';
+                  let topLine = '';
       const reqDates = parseDates(text);
       if(reqDates && reqDates.length > 0){
         const req = reqDates[0];
-        if(req.getFullYear() === now.getFullYear() && req.getMonth() === now.getMonth()){
-          const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-          const dateShort = monthNames[req.getMonth()] + ' ' + req.getDate();
+        const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        const dateShort = monthNames[req.getMonth()] + ' ' + req.getDate();
+        const today = new Date(); today.setHours(0,0,0,0);
+        const reqDay = new Date(req.getFullYear(), req.getMonth(), req.getDate());
+        if(reqDay < today){
+          topLine = 'Sorry, ' + dateShort + ' is NOT available - date has passed.\n\n';
+        } else if(req.getFullYear() === now.getFullYear() && req.getMonth() === now.getMonth()){
           if(booked.has(req.getDate())){ topLine = 'Sorry, ' + dateShort + ' is NOT available - already booked.\n\n'; } else { topLine = 'Yes, ' + dateShort + ' is available.\n\n'; }
         }
       }
