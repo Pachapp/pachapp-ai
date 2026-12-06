@@ -542,16 +542,21 @@ app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Gu
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
 
-// ===== FINAL - Block only foreign languages, allow Hindi / Tamil / Malayalam =====
+// ===== FINAL - Tourist link + Foreign language, Hindi allowed =====
 const _oldSendText = sendText;
 sendText = async function(to, msg){
-  const _hasAccentedLatin = /[\u00C0-\u00FF]/.test(msg);
   const _lowMsg = msg.toLowerCase();
+  // Tourist - If reply says Kalpetta / 2 km / tourist places without link, replace with link only
+  if( (_lowMsg.includes('kalpetta') || _lowMsg.includes('2 km') || _lowMsg.includes('2 kilometer') || _lowMsg.includes('tourist place')) && !_lowMsg.includes('here-around') ){
+    msg = 'For tourist places nearby, please check here:\nhttps://pachapp.green/here-around/';
+    return _oldSendText(to, msg);
+  }
+  // Foreign - Italian / Indonesian only, NOT Hindi / Tamil / Punjabi
+  const _hasAccentedLatin = /[\u00C0-\u00FF]/.test(msg);
   const _nonEnglishWords = ['ciao','mi dispiace','non sono','grazie','prego','scusa','per favore','vuoi sapere','potresti','gentilmente','buongiorno','buonasera','hola','gracias','por favor','lo siento','bonjour','merci','bitte','danke','hallo','obrigado','olá','boa','halo','saya rasa','tidak terdaftar','tidak','daftar layanan','tersedia','namun','membantu anda','terima kasih'];
   const _hasNonEnglishWord = _nonEnglishWords.some(w => _lowMsg.includes(w));
   if(_hasAccentedLatin || _hasNonEnglishWord){
     msg = 'I did not understand your message.\n\nPlease Type in English.';
   }
   return _oldSendText(to, msg);
-};
-  
+};  
