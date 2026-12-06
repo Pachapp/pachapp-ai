@@ -1,4 +1,3 @@
-
 const MYEXPRESS = require('ex' + 'press');
 const MYHTTP = require('ax' + 'ios');
 const app = MYEXPRESS();
@@ -341,24 +340,19 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, QR_HELP_TEXT + '\n\n' + PIN_POINTS);
       return res.sendStatus(200);
     }
-        // Capacity - how many people can stay - all ways
-    if(lower.includes('how many people') || lower.includes('how many can') || lower.includes('exactly how many') || lower.includes('capacity') || lower.includes('max people') || lower.includes('people can stay') || lower.includes('guests') || lower.includes('how many guests') || lower.includes('how many fit') || lower.includes('people allowed') || lower.includes('can stay') || lower.includes('occupancy') || lower.includes('people fit')){
-      await sendText(from, 'Normally 8 people, Max 20 with extra bed. Full Villa Weekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600. Extra Rs 800 per head beyond 8.\n\nWhat dates are you planning?');
-      return res.sendStatus(200);
-    }
        // Price - Full Villa only, form calculates total - if message also has a date, let Dates block handle it
     if((lower.includes('price') || lower.includes('rate') || lower.includes('cost') || lower.includes('how much') || lower.includes('charge')) && parseDates(text).length===0){
       if(mem.checkin && mem.checkout){
-        await sendText(from, 'For ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600. Normally 8 people, Max 20 with extra bed. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+        await sendText(from, 'For ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
       } else {
-        await sendText(from, 'Full Villa - Weekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600. Normally 8 people, Max 20 with extra bed. Extra Rs 800 per head beyond 8.\n\nWhat dates are you planning?');
+        await sendText(from, 'Full Villa - Weekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nWhat dates are you planning?');
       }
       return res.sendStatus(200);
     }
 
 // STEP 5A DONE - Next: 5B
         // Calendar request
-        if(lower.includes('calendar') || lower.includes('calender')){
+    if(lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')){
       const now = new Date();
       const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
       const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
@@ -406,7 +400,7 @@ app.post('/webhook', async (req,res)=>{
 // STEP 5B DONE - Next: 5C
         // Calendar request
             // Calendar request - only when NO date in message, let Dates handle date + available
-        if((lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')) && !text.match(/\d/)){
+    if((lower.includes('calendar') || lower.includes('calender') || lower.includes('avail') || lower.includes('vacan') || lower.includes('vacca') || lower.includes('free') || lower === 'room' || lower === 'room?' || lower.includes('which dates') || lower.includes('when is it free') || lower.includes('next available')) && parseDates(text).length===0){
       const now = new Date();
       const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
       const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
@@ -450,31 +444,62 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!!');
       return res.sendStatus(200);
     }
-       // Karaoke
-    if(lower.includes('karaoke') || lower.includes('karoake')){
-      await sendText(from, 'Yes, Karaoke is available at Pachapp Pool Villa. Live music and Karaoke from 7 PM to 11 PM. Host Uday Hue is a music composer. Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000 on rent. For any assistance, please call caretaker Sreejith at +91 89436 66911.');
-      return res.sendStatus(200);
-    }    
-        // Nearby Tourist Places - website link
-    if(lower.includes('nearby') || lower.includes('near by') || lower.includes('tourist') || lower.includes('places to visit') || lower.includes('sightseeing') || lower.includes('what to see') || lower.includes('visit near') || lower.includes('attraction') || lower.includes('places around') || lower.includes('places to see') || lower.includes('where to go') || lower.includes('things to do') || lower.includes('what to visit') || lower.includes('tourist spots') || lower.includes('places to go') || lower.includes('see around') || lower.includes('visit in wayanad') || lower.includes('sight seeing')){
-      await sendText(from, 'See all nearby tourist places with photos and maps here:\nhttps://pachapp.green/here-around/\n\nTop places: Banasura Sagar Dam, Edakkal Caves, Chembra Peak, Soochipara Waterfalls, Pookode Lake, Kuruva Island, Tholpetty Sanctuary, Thirunelli Temple.\n\nFor cab and timing, call caretaker Sreejith at +91 89436 66911.');
-      return res.sendStatus(200);
-    }
-         // Help / Caretaker - always Sreejith
+        // Help / Caretaker / Directions - always Sreejith, never QR number
     if(lower.includes('help') || lower.includes('caretaker') || lower.includes('care taker') || lower.includes('assistance') || lower.includes('help line') || lower.includes('helpline') || lower.includes('contact') || lower.includes('call us') || lower.includes('direction') || lower.includes('how to reach') || lower.includes('reach') || lower.includes('location') || lower.includes('address') || lower.includes('guide')){
       await sendText(from, 'For any assistance, please call caretaker Sreejith at +91 89436 66911. He is available 24/7 and will guide you step-by-step.');
       return res.sendStatus(200);
     }
-    // English only - if not English, ask to type in English
-    if(text.match(/[\u0D00-\u0D7F\u0900-\u097F\u0B80-\u0BFF\u0A00-\u0A7F\u0B00-\u0B7F\u0C00-\u0C7F\u0600-\u06FF]/) || lower.includes('undo') || lower.includes('kittumo') || lower.includes('aano') || lower.includes('aanu') || lower.includes('evide') || lower.includes('hai kya') || lower.includes('irukka') || lower.includes('irukku')){
-      await sendText(from, 'Sorry, I understand English only. Please type in English. For any assistance, please call caretaker Sreejith at +91 89436 66911.');
-      return res.sendStatus(200);
-    }
-    // English only
-    const reply = await grokReply('Reply in English only. Guest said: ' + text);
+    // Grok fallback - same language
+      const reply = await grokReply(text);
     if(reply){ await sendText(from, reply); }
     else { await sendText(from, 'What dates are you planning?'); }
     return res.sendStatus(200);
   }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
 });
-app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });      
+
+// Webhook verify
+app.get('/webhook', (req,res)=>{
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+  if(mode === 'subscribe' && token === VERIFY_TOKEN){ return res.status(200).send(challenge); }
+  return res.sendStatus(403);
+});
+
+app.get('/', (req,res)=>{ res.send('Pachapp AI Live - CLEAN - Guest DM Only'); });
+// API - Booking form availability - uses same Airtable check as DM
+app.get('/api/check-availability', async (req,res)=>{
+  try{
+    const checkin = req.query.checkin || '';
+    const checkout = req.query.checkout || '';
+    if(!checkin || !checkout){ return res.json({available:true}); }
+    const cin = new Date(checkin);
+    const cout = new Date(checkout);
+    const avail = await checkAvailability(cin, cout);
+    return res.json({available: avail});
+  }catch(e){ return res.json({available:true}); }
+});
+// API - Booking form save to Airtable - Bookings table: Checkin, Checkout, Nights
+app.post('/api/bookings', async (req,res)=>{
+  try{
+    const b = req.body || {};
+    const checkin = b.checkin || b.date || b.Checkin || '';
+    const checkout = b.checkout || b.Checkout || '';
+    const name = b.name || b.guestName || 'Guest';
+    const phone = b.phone || '';
+    const utr = b.utr || '';
+    if(!checkin || !checkout){ return res.json({ok:false, error:'Missing checkin/checkout'}); }
+    const cin = new Date(checkin);
+    const cout = new Date(checkout);
+    const nights = Math.round((cout - cin)/86400000) || 1;
+    const token = process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY;
+    const baseId = process.env.AIRTABLE_BASE_ID;
+    const table = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
+    if(!token || !baseId){ return res.json({ok:false, error:'Airtable not configured'}); }
+    const r = await MYHTTP.post('https://api.airtable.com/v0/' + baseId + '/' + table, {records:[{fields:{Name: name, Phone: phone, Checkin: String(checkin).slice(0,10), Checkout: String(checkout).slice(0,10), Nights: nights, Status: 'Pending - Waiting for Verification', UTR: utr}}]}, {headers:{Authorization:'Bearer '+token, 'Content-Type':'application/json'}});
+    return res.json({ok:true, id: r.data.id});
+  }catch(e){ console.log('AIRTABLE BOOKING ERROR ' + e.message); return res.json({ok:false, error: e.message}); }
+});
+app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
+
+// STEP 5C DONE - CLEAN FILE COMPLETE
