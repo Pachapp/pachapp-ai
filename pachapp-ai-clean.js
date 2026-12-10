@@ -31,6 +31,7 @@ const CARETAKER_NAME = 'Sreejith';
 const CARETAKER_PHONE = '+91 89436 66911';
 const DIRECTIONS_TEXT = 'For precise directions, call caretaker Sreejith at +91 89436 66911. He will guide you step-by-step.';
 const QR_HELP_TEXT = 'If international payment stuck with QR code, WhatsApp / Call ' + QR_HELP_PHONE;
+const TROUBLE_TEXT = 'Sorry, I could not process that just now. Please try again in a few minutes, or call caretaker ' + CARETAKER_NAME + ' at ' + CARETAKER_PHONE + '.';
 
 const FIRST_PHOTOS = [GITHUB_BASE + 'room1.jpg', GITHUB_BASE + 'outdoor1.jpg', GITHUB_BASE + 'pool1.jpg'];
 const SECOND_PHOTOS = [GITHUB_BASE + 'room1.jpg', GITHUB_BASE + 'room2.jpg', GITHUB_BASE + 'room3.jpg', GITHUB_BASE + 'room4.jpg', GITHUB_BASE + 'pool1.jpg', GITHUB_BASE + 'pool2.jpg', GITHUB_BASE + 'pool3.jpg', GITHUB_BASE + 'outdoor1.jpg', GITHUB_BASE + 'outdoor2.jpg', GITHUB_BASE + 'outdoor3.jpg'];
@@ -96,48 +97,62 @@ function toISO(d){ return d.toISOString().slice(0,10); }
 
 // STEP 2 DONE - Next: Availability + Calendar
 // ===== AVAILABILITY - Check Bookings table =====
-async function checkAvailability(checkin, checkout){
-  try{
-    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + AIRTABLE_TABLE;
-    const res = await MYHTTP.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:{pageSize:100}});
-    const records = res.data.records || [];
-    for(const r of records){
-      const f = r.fields || {};
-      if(f.Status === 'Cancelled') continue;
-      const exIn = f.Checkin || f['Check-in'] || f.CheckIn || f.Date;
-      const exOut = f.Checkout || f['Check-out'] || f.CheckOut;
-      if(!exIn || !exOut) continue;
-      const eIn = new Date(exIn), eOut = new Date(exOut);
-      if(checkin < eOut && checkout > eIn) return false;
-    }
-    return true;
-  }catch(e){ console.log('AVAIL ERROR ' + e.message); return true; }
+// Fix 1: reads ALL bookings (Airtable hands over 100 at a time), not only the first 100.
+// Fix 2: remembers the list for a few minutes, so Airtable is not called on every message.
+// Fix 3: if Airtable cannot be reached, this raises an error. It no longer answers "available".
+const BOOKINGS_CACHE_MS = 5 * 60 * 1000;
+let _bookingsCache = {at: 0, records: null};
+async function fetchAllBookings(fresh){
+  if(!fresh && _bookingsCache.records && (Date.now() - _bookingsCache.at) < BOOKINGS_CACHE_MS) return _bookingsCache.records;
+  const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + AIRTABLE_TABLE;
+  let records = [];
+  let offset = null;
+  let pages = 0;
+  do{
+    const params = {pageSize:100};
+    if(offset) params.offset = offset;
+    const res = await MYHTTP.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:params});
+    records = records.concat((res.data && res.data.records) || []);
+    offset = (res.data && res.data.offset) || null;
+    pages++;
+  }while(offset && pages < 50);
+  _bookingsCache = {at: Date.now(), records: records};
+  return records;
+}
+async function checkAvailability(checkin, checkout, fresh){
+  const records = await fetchAllBookings(fresh);
+  for(const r of records){
+    const f = r.fields || {};
+    if(f.Status === 'Cancelled') continue;
+    const exIn = f.Checkin || f['Check-in'] || f.CheckIn || f.Date;
+    const exOut = f.Checkout || f['Check-out'] || f.CheckOut;
+    if(!exIn || !exOut) continue;
+    const eIn = new Date(exIn), eOut = new Date(exOut);
+    if(checkin < eOut && checkout > eIn) return false;
+  }
+  return true;
 }
 
 // ===== CALENDAR - Get booked days for a month =====
 async function getBookedDaysForMonth(year, month){
-  try{
-    const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + AIRTABLE_TABLE;
-    const res = await MYHTTP.get(url, {headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN}, params:{pageSize:100}});
-    const records = res.data.records || [];
-    const booked = new Set();
-    for(const r of records){
-      const f = r.fields || {};
-      if(f.Status === 'Cancelled') continue;
-      const exIn = f.Checkin || f['Check-in'] || f.CheckIn || f.Date;
-      const exOut = f.Checkout || f['Check-out'] || f.CheckOut;
-      if(!exIn || !exOut) continue;
-      let d = new Date(exIn);
-      const out = new Date(exOut);
-      while(d < out){
-        if(d.getFullYear()===year && d.getMonth()===month){
-          booked.add(d.getDate());
-        }
-        d = new Date(d.getTime()+86400000);
+  const records = await fetchAllBookings();
+  const booked = new Set();
+  for(const r of records){
+    const f = r.fields || {};
+    if(f.Status === 'Cancelled') continue;
+    const exIn = f.Checkin || f['Check-in'] || f.CheckIn || f.Date;
+    const exOut = f.Checkout || f['Check-out'] || f.CheckOut;
+    if(!exIn || !exOut) continue;
+    let d = new Date(exIn);
+    const out = new Date(exOut);
+    while(d < out){
+      if(d.getFullYear()===year && d.getMonth()===month){
+        booked.add(d.getDate());
       }
+      d = new Date(d.getTime()+86400000);
     }
-    return booked;
-  }catch(e){ console.log('CALENDAR ERROR ' + e.message); return new Set(); }
+  }
+  return booked;
 }
 
 // ===== CALENDAR - Build Week by Week text - Format 3 =====
@@ -191,11 +206,23 @@ if (GROQ_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { c
 const GROQ_MODEL = 'openai/gpt-oss-20b';
 async function grokReply(userText, mem){
   if(!groqReady) return null;
-  try{
-    const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + ' Reply in SAME language as guest.';
-    const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: systemPrompt}, {role:'user', content: userText}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
+  const guestIsMalayalam = /[\u0D00-\u0D7F]/.test(userText);
+  const langRule = guestIsMalayalam
+    ? ' LANGUAGE RULE (very important): The guest wrote in Malayalam. Reply ONLY in Malayalam script. Do NOT reply in Hindi, Tamil, Telugu, Kannada or any other language. Keep names, prices and links exactly as they are.'
+    : ' LANGUAGE RULE (very important): Reply in the SAME language and style the guest used. If the guest wrote English, reply in English. If the guest wrote Malayalam using English letters, reply the same way in English letters. Never switch to Hindi, Tamil or any other language unless the guest used it first.';
+  const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + langRule;
+  async function ask(sys){
+    const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: sys}, {role:'user', content: userText}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
     const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
     return out ? out.trim() : null;
+  }
+  try{
+    let out = await ask(systemPrompt);
+    // Malayalam guest but the answer is not in Malayalam: ask once more, more firmly
+    if(guestIsMalayalam && out && !/[\u0D00-\u0D7F]/.test(out)){
+      out = await ask(systemPrompt + ' Your previous answer was NOT in Malayalam. Answer again, ONLY in Malayalam script.');
+    }
+    return out;
   }catch(e){ console.log('GROK ERROR ' + e.message); return null; }
 }
 
@@ -226,6 +253,31 @@ async function transcribeVoice(mediaId){
 
 
 // STEP 4 DONE - Next: Amenities + Webhook - Final
+// ===== VOICE FIX - Malayalam voice notes =====
+// Whisper guesses the language by itself. Malayalam is often mistaken for Tamil, Telugu or Kannada.
+// Step 1: transcribe normally. Step 2: if the result came out in Tamil / Telugu / Kannada script,
+// transcribe the same voice note again, telling Whisper the language is Malayalam (ml).
+const HAS_MALAYALAM = /[\u0D00-\u0D7F]/;
+const HAS_NEIGHBOUR_SCRIPT = /[\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF]/;
+async function whisperTranscribe(audioBuffer, forceLang){
+  const form = new FormData();
+  form.append('file', new Blob([audioBuffer], {type:'audio/ogg'}), 'voice.ogg');
+  form.append('model', 'whisper-large-v3');
+  if(forceLang) form.append('language', forceLang);
+  const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer ' + GROQ_API_KEY}});
+  return ((tr.data && tr.data.text) || '').trim();
+}
+async function transcribeGuestVoice(audioBuffer){
+  const first = await whisperTranscribe(audioBuffer, null);
+  if(HAS_NEIGHBOUR_SCRIPT.test(first)){
+    try{
+      const second = await whisperTranscribe(audioBuffer, 'ml');
+      if(second) return {text: second, how: 'retried as Malayalam'};
+    }catch(e){ console.log('VOICE RETRY ERROR ' + e.message); }
+  }
+  return {text: first, how: 'auto'};
+}
+
 // ===== AMENITIES - Simple answers =====
 function getAmenitiesAnswer(text){
   const t = text.toLowerCase();
@@ -252,6 +304,7 @@ if(t.includes('music') || t.includes('guitar') || t.includes('keyboard')) return
 
 // ===== WEBHOOK - Guest DM only =====
 app.post('/webhook', async (req,res)=>{
+  let _guest = null;
   try{
     const entry = req.body.entry && req.body.entry[0];
     const changes = entry && entry.changes && entry.changes[0];
@@ -259,6 +312,7 @@ app.post('/webhook', async (req,res)=>{
     const msg = value && value.messages && value.messages[0];
     if(!msg) return res.sendStatus(200);
     const from = msg.from;
+    _guest = from;
     const mem = getMem(from);
     let text = '';
         if(msg.type === 'text'){ text = msg.text.body || '';
@@ -268,39 +322,13 @@ app.post('/webhook', async (req,res)=>{
         const mediaRes = await MYHTTP.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}});
         const mediaUrl = mediaRes.data && mediaRes.data.url;
         const audioRes = await MYHTTP.get(mediaUrl, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}, responseType:'arraybuffer'});
-        const form = new FormData();
-        form.append('file', new Blob([audioRes.data], {type:'audio/ogg'}), 'voice.ogg');
-        form.append('model', 'whisper-large-v3');
-        const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer '+GROQ_API_KEY}});
-        text = (tr.data && tr.data.text) || '';
+        const tr = await transcribeGuestVoice(audioRes.data);
+        text = tr.text || '';
         if(!text){ await sendText(from, 'Voice message received - please type your dates, e.g. Dec 9'); return res.sendStatus(200); }
-        console.log('VOICE TRANSCRIBED ' + from + ' : ' + text);
-            }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
-   
-    } else if(msg.type === 'audio'){
-      try{
-        const mediaId = msg.audio && msg.audio.id;
-        const mediaRes = await MYHTTP.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}});
-        const mediaUrl = mediaRes.data && mediaRes.data.url;
-        const audioRes = await MYHTTP.get(mediaUrl, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}, responseType:'arraybuffer'});
-        const form = new FormData();
-        form.append('file', new Blob([audioRes.data], {type:'audio/ogg'}), 'voice.ogg');
-        form.append('model', 'whisper-large-v3');
-        const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer '+GROQ_API_KEY}});
-        text = (tr.data && tr.data.text) || '';
-              // FINAL RULE - If Malayalam voice not understood, ONLY English, never any other language
-        const _voiceLang = (tr.data && (tr.data.language || tr.data.detected_language)) || '';
-        const _voiceLangLower = String(_voiceLang).toLowerCase();
-        const _isPureMalayalam = /^[\u0D00-\u0D7F\s.,?!'’"0-9-]+$/.test(text);
-        const _isPureEnglish = /^[A-Za-z\s.,?!'’"0-9-]+$/.test(text) && (_voiceLangLower === 'en' || _voiceLangLower === 'english' || _voiceLangLower === '');
-        if(!_isPureMalayalam && !_isPureEnglish){
-          await sendText(from, 'I did not understand your Malayalam voice message.\n\nPlease Type in English.');
-          return res.sendStatus(200);
-        }
-        if(!text){ await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
-        console.log('VOICE TRANSCRIBED ' + from + ' : ' + text);
+        console.log('VOICE TRANSCRIBED ' + from + ' [' + tr.how + '] : ' + text);
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
     } else { return res.sendStatus(200); }
+    mem.isMalayalam = /[\u0D00-\u0D7F]/.test(text);
         const lower = text.toLowerCase();
     
         // ===== CONFUSION CHECK - Malayalam mixed with other Indian language -> English =====
@@ -488,11 +516,15 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
     // Grok fallback - same language
-      const reply = await grokReply(text);
+      const reply = await grokReply(text, mem);
     if(reply){ await sendText(from, reply); }
     else { await sendText(from, 'What dates are you planning?'); }
     return res.sendStatus(200);
-  }catch(e){ console.log('WEBHOOK ERROR ' + e.message); return res.sendStatus(200); }
+  }catch(e){
+    console.log('WEBHOOK ERROR ' + e.message);
+    if(_guest){ try{ await sendText(_guest, TROUBLE_TEXT); }catch(_e){ console.log('TROUBLE MESSAGE FAILED ' + _e.message); } }
+    return res.sendStatus(200);
+  }
 });
 
 // Webhook verify
@@ -513,9 +545,9 @@ app.get('/api/check-availability', async (req,res)=>{
     if(!checkin || !checkout){ return res.json({available:true}); }
     const cin = new Date(checkin);
     const cout = new Date(checkout);
-    const avail = await checkAvailability(cin, cout);
+    const avail = await checkAvailability(cin, cout, true);
     return res.json({available: avail});
-  }catch(e){ return res.json({available:true}); }
+  }catch(e){ console.log('FORM CHECK ERROR ' + e.message); return res.json({available:false, error:'Could not verify availability right now. Please try again in a few minutes.'}); }
 });
 // API - Booking form save to Airtable - Bookings table: Checkin, Checkout, Nights
 app.post('/api/bookings', async (req,res)=>{
@@ -534,7 +566,12 @@ app.post('/api/bookings', async (req,res)=>{
     const baseId = process.env.AIRTABLE_BASE_ID;
     const table = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
     if(!token || !baseId){ return res.json({ok:false, error:'Airtable not configured'}); }
+    try{
+      const stillFree = await checkAvailability(cin, cout, true);
+      if(!stillFree){ return res.json({ok:false, error:'Sorry, these dates have just been booked. Please choose other dates.'}); }
+    }catch(e){ console.log('BOOKING CHECK ERROR ' + e.message); return res.json({ok:false, error:'Could not verify availability right now. Please try again in a few minutes.'}); }
     const r = await MYHTTP.post('https://api.airtable.com/v0/' + baseId + '/' + table, {records:[{fields:{Name: name, Phone: phone, Checkin: String(checkin).slice(0,10), Checkout: String(checkout).slice(0,10), Nights: nights, Status: 'Pending - Waiting for Verification', UTR: utr}}]}, {headers:{Authorization:'Bearer '+token, 'Content-Type':'application/json'}});
+    _bookingsCache = {at: 0, records: null};
     return res.json({ok:true, id: r.data.id});
   }catch(e){ console.log('AIRTABLE BOOKING ERROR ' + e.message); return res.json({ok:false, error: e.message}); }
 });
@@ -570,7 +607,8 @@ sendText = async function(to, msg){
     return _oldSendText(to, msg);
   }
   // Malayalam question not recognized -> English only, never Hindi
-  if(globalThis.lastUserWasMalayalam){
+  const _gm = memory[to];
+  if(_gm && _gm.isMalayalam){
     const _hasOtherIndian = /[\u0900-\u0CFF]/.test(msg);
     const _hasMalayalam = /[\u0D00-\u0D7F]/.test(msg);
     if(_hasOtherIndian && !_hasMalayalam){
