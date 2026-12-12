@@ -570,6 +570,16 @@ if(has(t, 'music') || has(t, 'guitar') || has(t, 'keyboard')) return MUSIC_RENT;
 }
 
 // ===== WEBHOOK - Guest DM only =====
+// v8.1: Meta resends a message if we do not answer 200 quickly. Slow replies (photos, AI) caused repeated photos and double answers.
+// Now: answer Meta at once, ignore a message id we have already seen, then do the work.
+const _seenMsg = new Map();
+function seenBefore(id){
+  if(!id) return false;
+  if(_seenMsg.has(id)) return true;
+  _seenMsg.set(id, Date.now());
+  if(_seenMsg.size > 3000){ const cut = Date.now() - 3600000; _seenMsg.forEach(function(t, k){ if(t < cut) _seenMsg.delete(k); }); }
+  return false;
+}
 app.post('/webhook', async (req,res)=>{
   let _guest = null;
   try{
@@ -578,9 +588,12 @@ app.post('/webhook', async (req,res)=>{
     const value = changes && changes.value;
     const msg = value && value.messages && value.messages[0];
     if(!msg) return res.sendStatus(200);
+    if(seenBefore(msg.id)){ console.log('DUPLICATE MESSAGE IGNORED ' + msg.id.slice(-8)); return res.sendStatus(200); }
+    res.sendStatus(200); res = {sendStatus: function(){}};
     const from = msg.from;
     _guest = from;
     const mem = getMem(from);
+    mem._t0 = Date.now();
     let text = '';
         if(msg.type === 'text'){ text = msg.text.body || '';
     } else if(msg.type === 'audio'){
@@ -880,5 +893,6 @@ sendText = async function(to, msg){
 const _guardedSend = sendText;
 sendText = async function(to, msg){
   rememberTurn(memory[to], 'model', msg);
+  if(memory[to] && memory[to]._t0) console.log('TIMING reply ready ' + (Date.now() - memory[to]._t0) + ' ms after the guest message arrived');
   return _guardedSend(to, msg);
 };
