@@ -20,6 +20,14 @@ const AIRTABLE_BASE_ID = process.env.AIRTABLE_BASE_ID || 'appQrwByIT5af54K3';
 const AIRTABLE_TABLE = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
 const GROQ_API_KEY = process.env.GROQ_API_KEY || process.env.GROQ_KEY;
 const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'pachapp123';
+// Optional Google Gemini engine. Nothing changes until you add GEMINI_API_KEY and switch the engines on in Render:
+//   STT_PROVIDER=gemini   (voice notes -> text)      CHAT_PROVIDER=gemini   (replies and translations)
+// If Gemini fails for any reason, the bot quietly falls back to Groq, exactly as it works today.
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+const STT_PROVIDER = String(process.env.STT_PROVIDER || 'groq').toLowerCase();
+const CHAT_PROVIDER = String(process.env.CHAT_PROVIDER || 'groq').toLowerCase();
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const GEMINI_STT_MODEL = process.env.GEMINI_STT_MODEL || GEMINI_MODEL;
 
 // ===== PACHAPP - CLEAN - GUEST DM ONLY - NO AGENT - NO GROUPS =====
 const GITHUB_BASE = 'https://raw.githubusercontent.com/Pachapp/pachapp-ai/main/';
@@ -80,7 +88,9 @@ function mkDate(today, mo, d, y){
   const year = y || today.getFullYear();
   let dt = new Date(year, mo, d);
   if(dt.getMonth() !== mo) return null;
-  if(!y && dt < today) dt = new Date(year + 1, mo, d);
+  // No year written: a date that passed within the last 45 days stays in the past (so the bot can say it has passed).
+  // A date that passed long ago is taken as next year ("Jan 5" asked in December means next January).
+  if(!y && dt < today && Math.round((today - dt) / 86400000) > 45) dt = new Date(year + 1, mo, d);
   return dt;
 }
 function dayOnly(today, d){
@@ -133,10 +143,11 @@ function parseDates(text){
   for(let i = 0; i < parts.length; i++){
     const mo = MONTHS[parts[i]];
     if(mo === undefined) continue;
-    let d = null;
-    if(i > 0 && /^\d{1,2}$/.test(parts[i-1])) d = parseInt(parts[i-1], 10);
-    else if(i + 1 < parts.length && /^\d{1,2}$/.test(parts[i+1])) d = parseInt(parts[i+1], 10);
-    if(d) add(mkDate(today, mo, d));
+    let d = null, yi = -1;
+    if(i > 0 && /^\d{1,2}$/.test(parts[i-1])){ d = parseInt(parts[i-1], 10); yi = i + 1; }
+    else if(i + 1 < parts.length && /^\d{1,2}$/.test(parts[i+1])){ d = parseInt(parts[i+1], 10); yi = i + 2; }
+    const yr = (yi >= 0 && yi < parts.length && /^20\d\d$/.test(parts[yi])) ? parseInt(parts[yi], 10) : undefined;
+    if(d) add(mkDate(today, mo, d, yr));
   }
 
   // no month written at all: "is 20 available", "book on 21st", "is 20 to 22 available"
@@ -289,8 +300,9 @@ async function transcribeVoice(mediaId){
 
 // ===== GROK - Hearty - Reply in same language as guest =====
 let groqReady = false;
-if (GROQ_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
+if (GROQ_API_KEY || GEMINI_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
+console.log('VOICE ENGINE: ' + (STT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_STT_MODEL + '), Groq as backup' : 'groq whisper') + ' | REPLY ENGINE: ' + (CHAT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_MODEL + '), Groq as backup' : 'groq (' + GROQ_MODEL + ')'));
 async function grokReply(userText, mem){
   if(!groqReady) return null;
   const guestIsMalayalam = /[\u0D00-\u0D7F]/.test(userText) || !!(mem && mem.lang === 'ml');
@@ -299,9 +311,7 @@ async function grokReply(userText, mem){
     : ' LANGUAGE RULE (very important): Reply in the SAME language and style the guest used. If the guest wrote English, reply in English. If the guest wrote Malayalam using English letters, reply the same way in English letters. Never switch to Hindi, Tamil or any other language unless the guest used it first.';
   const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + langRule + ' CALENDAR RULE (very important): You cannot see the booking calendar. Never say that any date is available, free, vacant or booked. If the guest asks about dates, ask them to type exact dates like "Dec 20 to Dec 22" so the system can check.';
   async function ask(sys){
-    const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: sys}, {role:'user', content: userText}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
-    const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
-    return out ? out.trim() : null;
+    return (await aiChat(sys, userText)) || null;
   }
   try{
     let out = await ask(systemPrompt);
@@ -359,9 +369,25 @@ async function whisperTranscribe(audioBuffer, forceLang){
   return ((tr.data && tr.data.text) || '').trim();
 }
 async function transcribeGuestVoice(audioBuffer, guestUsesMalayalam){
+  if(STT_PROVIDER === 'gemini' && GEMINI_API_KEY){
+    try{
+      const g1 = await geminiTranscribe(audioBuffer, guestUsesMalayalam ? 'likely' : '');
+      if(g1){
+        const wrong = HAS_NEIGHBOUR_SCRIPT.test(g1) || (guestUsesMalayalam && /[ऀ-ॿ]/.test(g1));
+        if(wrong){
+          try{
+            const g2 = await geminiTranscribe(audioBuffer, 'malayalam');
+            if(g2 && !HAS_NEIGHBOUR_SCRIPT.test(g2)) return {text: g2, how: 'gemini, retried as Malayalam'};
+          }catch(e){ console.log('GEMINI VOICE RETRY ERROR ' + geminiErr(e)); }
+        }
+        return {text: g1, how: 'gemini'};
+      }
+      console.log('GEMINI VOICE EMPTY - using Groq');
+    }catch(e){ console.log('GEMINI VOICE ERROR ' + geminiErr(e) + ' - using Groq'); }
+  }
   const first = await whisperTranscribe(audioBuffer, null);
   // Wrong script: Tamil / Telugu / Kannada. For a guest who already used Malayalam, Hindi script too.
-  const wrongScript = HAS_NEIGHBOUR_SCRIPT.test(first) || (guestUsesMalayalam && /[\u0900-\u097F]/.test(first));
+  const wrongScript = HAS_NEIGHBOUR_SCRIPT.test(first) || (guestUsesMalayalam && /[ऀ-ॿ]/.test(first));
   if(wrongScript){
     try{
       const second = await whisperTranscribe(audioBuffer, 'ml');
@@ -387,6 +413,39 @@ async function groqChat(sys, user){
   const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
   return out ? out.trim() : null;
 }
+// ===== GEMINI (optional) - voice and replies, with Groq as the backup =====
+function geminiText(r){
+  const c = r && r.data && r.data.candidates && r.data.candidates[0] && r.data.candidates[0].content;
+  const parts = (c && c.parts) || [];
+  return parts.map(function(p){ return (p && p.text) || ''; }).join('').trim();
+}
+function geminiErr(e){
+  const d = e && e.response && e.response.data;
+  return (d && d.error && d.error.message) ? String(d.error.message).slice(0, 200) : String((e && e.message) || e);
+}
+async function geminiGenerate(model, body){
+  return MYHTTP.post('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', body, {headers:{'x-goog-api-key': GEMINI_API_KEY, 'Content-Type':'application/json'}});
+}
+async function geminiTranscribe(audioBuffer, hint){
+  let prompt = 'Transcribe this WhatsApp voice message exactly as spoken. Write the words in the language and script the speaker used: Malayalam in Malayalam script, English in English, Hindi in Devanagari. If the speaker mixes languages, keep the mix. Do not translate and do not add comments. Output only the transcript.';
+  if(hint === 'malayalam') prompt += ' The speaker is speaking Malayalam.';
+  if(hint === 'likely') prompt += ' This guest has used Malayalam before, so Malayalam is likely, but write whatever language is actually spoken.';
+  const r = await geminiGenerate(GEMINI_STT_MODEL, {contents:[{parts:[{text: prompt}, {inline_data:{mime_type:'audio/ogg', data: Buffer.from(audioBuffer).toString('base64')}}]}]});
+  return geminiText(r);
+}
+async function geminiChat(sys, user){
+  const r = await geminiGenerate(GEMINI_MODEL, {systemInstruction:{parts:[{text: sys}]}, contents:[{role:'user', parts:[{text: user}]}]});
+  return geminiText(r);
+}
+// Every reply and translation goes through here: Gemini if switched on, otherwise (or if Gemini fails) Groq.
+async function aiChat(sys, user){
+  if(CHAT_PROVIDER === 'gemini' && GEMINI_API_KEY){
+    try{ const out = await geminiChat(sys, user); if(out) return out; console.log('GEMINI REPLY EMPTY - using Groq'); }
+    catch(e){ console.log('GEMINI REPLY ERROR ' + geminiErr(e) + ' - using Groq'); }
+  }
+  return groqChat(sys, user);
+}
+
 // Fixed English replies (dates, prices, calendar ...) are translated for Malayalam guests.
 // Safety: if the translation is not Malayalam, or any price, number or link has gone missing,
 // the original English is sent instead. A wrong price is never sent.
@@ -396,7 +455,7 @@ async function translateForGuest(msg){
     const keep = [];
     const masked = msg.replace(/^Week \d+:.*$/gm, function(m){ keep.push(m); return '[[W' + (keep.length - 1) + ']]'; });
     const sys = 'You translate messages for a villa guest. Translate the message below into natural, polite, simple Malayalam written in Malayalam script. Keep every number, price, date, time, phone number, link, emoji and mark such as the green tick and red cross exactly as written (never convert digits to Malayalam numerals). Keep placeholders like [[W0]] exactly as they are. Keep the line breaks. Do not add, remove or explain anything. Output only the translation.';
-    let out = await groqChat(sys, masked);
+    let out = await aiChat(sys, masked);
     if(!out || !/[\u0D00-\u0D7F]/.test(out)) return msg;
     for(let i = 0; i < keep.length; i++){
       if(out.indexOf('[[W' + i + ']]') === -1) return msg;
@@ -582,6 +641,14 @@ app.post('/webhook', async (req,res)=>{
     if(dates.length>=1){
       const cin = dates[0];
       const cout = dates[1] || new Date(cin.getTime()+86400000);
+      const _t0 = todayLocal();
+      if(cin < _t0){
+        const _mn = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        const _ex = new Date(_t0.getTime() + 10*86400000);
+        const _exTxt = _mn[_ex.getMonth()] + ' ' + _ex.getDate();
+        await sendText(from, 'Sorry, ' + fmt(cin) + ' has already passed.\n\nPlease send a new date, e.g. ' + _exTxt + '. If you meant next year, please include the year, e.g. ' + _exTxt + ' ' + (_ex.getFullYear() + 1) + '.');
+        return res.sendStatus(200);
+      }
       const avail = await checkAvailability(cin, cout);
       if(!avail){
         mem.checkin=null; mem.checkout=null; mem.villaType='';
