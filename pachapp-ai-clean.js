@@ -28,6 +28,8 @@ const STT_PROVIDER = String(process.env.STT_PROVIDER || (GEMINI_API_KEY ? 'gemin
 // v7.2: replies use Groq (fast). Set CHAT_PROVIDER=gemini in Render only if you want Gemini to write the replies.
 const CHAT_PROVIDER = String(process.env.CHAT_PROVIDER || 'groq').toLowerCase();
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+// v8: translations (other languages <-> English) use Gemini when a key exists. Set TRANSLATE_PROVIDER=groq to use Groq instead.
+const TRANSLATE_PROVIDER = String(process.env.TRANSLATE_PROVIDER || 'gemini').toLowerCase();
 const GEMINI_STT_MODEL = process.env.GEMINI_STT_MODEL || GEMINI_MODEL;
 // v7.2: if the first voice model is busy or slow, the next one is tried (then Groq). Change in Render with GEMINI_STT_FALLBACK.
 const GEMINI_STT_FALLBACK = (process.env.GEMINI_STT_FALLBACK || 'gemini-3.8-flash').split(',').map(function(x){ return x.trim(); }).filter(Boolean);
@@ -347,7 +349,10 @@ console.log('VOICE ENGINE: ' + (STT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'g
 async function grokReply(userText, mem){
   if(!groqReady) return null;
   const guestIsMalayalam = /[\u0D00-\u0D7F]/.test(userText) || !!(mem && mem.lang === 'ml');
-  const langRule = guestIsMalayalam
+  const guestIsOther = !!(mem && mem.lang === 'other');
+  const langRule = guestIsOther
+    ? ' LANGUAGE RULE: Reply in simple English. The system translates your reply into the guest language afterwards.'
+    : guestIsMalayalam
     ? ' LANGUAGE RULE (very important): The guest wrote in Malayalam. Reply ONLY in Malayalam script. Do NOT reply in Hindi, Tamil, Telugu, Kannada or any other language. Keep names, prices and links exactly as they are.'
     : ' LANGUAGE RULE (very important): Reply in the SAME language and style the guest used. If the guest wrote English, reply in English. If the guest wrote Malayalam using English letters, reply the same way in English letters. If the guest writes in any other language than English or Malayalam, reply in simple English.';
   const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + langRule + ' You can see the recent conversation, so understand short follow-ups like "and the next day?" from it.' + (mem && mem.checkin && mem.checkout ? ' The guest has already chosen ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' (the system checked these dates). You may mention them, but never say yourself that any date is available.' : '') + ' CALENDAR RULE (very important): You cannot see the booking calendar. Never say that any date is available, free, vacant or booked. If the guest asks about dates, ask them to type exact dates like "Dec 20 to Dec 22" so the system can check.';
@@ -397,31 +402,24 @@ async function whisperTranscribe(audioBuffer, forceLang){
   const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer ' + GROQ_API_KEY}});
   return ((tr.data && tr.data.text) || '').trim();
 }
-async function transcribeGuestVoice(audioBuffer, guestUsesMalayalam){
+async function transcribeGuestVoice(audioBuffer, guestUsesMalayalam, langKnown){
   if(STT_PROVIDER === 'gemini' && GEMINI_API_KEY){
     try{
       const g1 = await geminiTranscribe(audioBuffer, guestUsesMalayalam ? 'likely' : '');
-      if(g1){
-        const wrong = HAS_NEIGHBOUR_SCRIPT.test(g1) || (guestUsesMalayalam && /[ऀ-ॿ]/.test(g1));
-        if(wrong){
-          try{
-            const g2 = await geminiTranscribe(audioBuffer, 'malayalam');
-            if(g2 && !HAS_NEIGHBOUR_SCRIPT.test(g2)) return {text: g2, how: 'gemini, retried as Malayalam'};
-          }catch(e){ console.log('GEMINI VOICE RETRY ERROR ' + geminiErr(e)); }
-        }
-        return {text: g1, how: 'gemini'};
-      }
+      if(g1) return {text: g1, how: 'gemini'};
       console.log('GEMINI VOICE EMPTY - using Groq');
     }catch(e){ console.log('GEMINI VOICE ERROR ' + geminiErr(e) + ' - using Groq'); }
   }
+  // Groq Whisper backup. Whisper often hears Malayalam as Tamil / Telugu / Kannada. A guest we do not know yet,
+  // or one who used Malayalam before, gets one retry as Malayalam. A guest known to speak another language is left alone.
   const first = await whisperTranscribe(audioBuffer, null);
-  // Wrong script: Tamil / Telugu / Kannada. For a guest who already used Malayalam, Hindi script too.
-  const wrongScript = HAS_NEIGHBOUR_SCRIPT.test(first) || (guestUsesMalayalam && /[ऀ-ॿ]/.test(first));
-  if(wrongScript){
+  const wrongScript = HAS_NEIGHBOUR_SCRIPT.test(first) || (guestUsesMalayalam && /[\u0900-\u097F]/.test(first));
+  if(wrongScript && (guestUsesMalayalam || !langKnown)){
     try{
       const second = await whisperTranscribe(audioBuffer, 'ml');
-      if(second) return {text: second, how: 'retried as Malayalam'};
+      if(second && !HAS_NEIGHBOUR_SCRIPT.test(second)) return {text: second, how: 'retried as Malayalam'};
     }catch(e){ console.log('VOICE RETRY ERROR ' + e.message); }
+    if(guestUsesMalayalam) return {text: first, how: 'auto', uncertain: true};
   }
   return {text: first, how: 'auto'};
 }
@@ -430,12 +428,44 @@ async function transcribeGuestVoice(audioBuffer, guestUsesMalayalam){
 // 'ml' = Malayalam script (typed or from a voice note), 'mllatin' = Malayalam in English letters, 'en' = English.
 // Short messages such as "ok" or "Dec 20" do not change it, so a Malayalam guest stays a Malayalam guest.
 const MANGLISH_WORDS = new Set(['undo','undoo','illa','ethra','ethre','enthu','entha','evide','evideya','venam','venda','cheyyam','cheyyan','ningal','ningalude','njan','njangal','ente','aanu','aano','alle','sheri','pinne','ivide','avide','okke','kittumo','kittum','tharamo','tharumo','parayu','parayamo','vilikku','varunnu','nalla','mathi','ellam','chilavu','kuttikal','thamasam']);
-function detectGuestLang(text){
-  if(/[\u0D00-\u0D7F]/.test(text)) return 'ml';
+const SCRIPTS = [
+  {code:'ml', name:'Malayalam', re:/[\u0D00-\u0D7F]/g}, {code:'ta', name:'Tamil', re:/[\u0B80-\u0BFF]/g}, {code:'te', name:'Telugu', re:/[\u0C00-\u0C7F]/g},
+  {code:'kn', name:'Kannada', re:/[\u0C80-\u0CFF]/g}, {code:'hi', name:'Hindi', re:/[\u0900-\u097F]/g}, {code:'bn', name:'Bengali', re:/[\u0980-\u09FF]/g},
+  {code:'pa', name:'Punjabi', re:/[\u0A00-\u0A7F]/g}, {code:'gu', name:'Gujarati', re:/[\u0A80-\u0AFF]/g}, {code:'or', name:'Odia', re:/[\u0B00-\u0B7F]/g},
+  {code:'ar', name:'Arabic', re:/[\u0600-\u06FF]/g}, {code:'ru', name:'Russian', re:/[\u0400-\u04FF]/g}, {code:'zh', name:'Chinese', re:/[\u4E00-\u9FFF]/g},
+  {code:'ja', name:'Japanese', re:/[\u3040-\u30FF]/g}, {code:'ko', name:'Korean', re:/[\uAC00-\uD7AF]/g}, {code:'th', name:'Thai', re:/[\u0E00-\u0E7F]/g}
+];
+const ENGLISH_COMMON = new Set(['a', 'about', 'additional', 'address', 'adult', 'adults', 'advance', 'after', 'again', 'all', 'already', 'also', 'am', 'an', 'and', 'another', 'any', 'anything', 'are', 'around', 'as', 'ask', 'at', 'availability', 'available', 'back', 'bathroom', 'bathrooms', 'be', 'beautiful', 'bed', 'beds', 'been', 'before', 'best', 'between', 'big', 'book', 'booked', 'booking', 'both', 'breakfast', 'but', 'by', 'can', 'cancel', 'cancellation', 'charge', 'charges', 'check', 'checkin', 'checkout', 'child', 'children', 'clean', 'close', 'closed', 'coffee', 'come', 'cost', 'could', 'date', 'dates', 'day', 'days', 'did', 'different', 'dinner', 'directions', 'distance', 'do', 'does', 'done', 'down', 'during', 'each', 'eight', 'evening', 'event', 'ever', 'every', 'everything', 'extra', 'family', 'far', 'few', 'find', 'first', 'five', 'food', 'for', 'four', 'free', 'friends', 'from', 'full', 'get', 'give', 'go', 'going', 'good', 'got', 'great', 'group', 'guest', 'guests', 'had', 'half', 'has', 'have', 'he', 'hello', 'her', 'here', 'hey', 'hi', 'high', 'his', 'holiday', 'how', 'i', 'if', 'in', 'into', 'is', 'it', 'its', 'just', 'kid', 'kids', 'kitchen', 'know', 'last', 'left', 'let', 'like', 'little', 'location', 'long', 'look', 'low', 'lunch', 'make', 'many', 'map', 'may', 'me', 'might', 'month', 'more', 'morning', 'most', 'much', 'must', 'my', 'near', 'nearby', 'need', 'never', 'new', 'next', 'nice', 'night', 'nights', 'nine', 'no', 'not', 'nothing', 'of', 'off', 'ok', 'okay', 'old', 'on', 'one', 'only', 'open', 'or', 'other', 'our', 'out', 'over', 'own', 'paid', 'parking', 'party', 'pay', 'payment', 'people', 'per', 'person', 'pet', 'pets', 'photo', 'photos', 'place', 'places', 'please', 'pool', 'price', 'prices', 'private', 'rate', 'rates', 'reach', 'refund', 'right', 'room', 'rooms', 'route', 'same', 'see', 'seven', 'shall', 'she', 'short', 'should', 'six', 'small', 'so', 'some', 'someone', 'something', 'stay', 'still', 'such', 'take', 'tea', 'tell', 'ten', 'than', 'thank', 'thanks', 'that', 'the', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'three', 'time', 'timing', 'timings', 'to', 'today', 'tomorrow', 'tonight', 'too', 'tourist', 'trip', 'two', 'under', 'up', 'us', 'use', 'vacation', 'very', 'vibe', 'view', 'views', 'villa', 'visit', 'visiting', 'want', 'was', 'we', 'week', 'weekend', 'were', 'what', 'when', 'where', 'whether', 'which', 'who', 'whom', 'why', 'wifi', 'will', 'with', 'would', 'yes', 'yet', 'you', 'your', 'yours']);
+// Returns {lang:'ml'|'mllatin'|'en'|'other', name, re} for this message, or null when it is too short to tell.
+async function detectGuest(text){
+  const counts = SCRIPTS.map(function(sc){ const m = String(text).match(sc.re); return {sc: sc, n: m ? m.length : 0}; }).filter(function(x){ return x.n > 0; });
+  if(counts.some(function(x){ return x.sc.code === 'ml'; })) return {lang:'ml', name:'Malayalam', re: /[\u0D00-\u0D7F]/};
+  if(counts.length){
+    counts.sort(function(a, b){ return b.n - a.n; });
+    const sc = counts[0].sc; return {lang:'other', name: sc.name, re: new RegExp(sc.re.source)};
+  }
   const words = String(text).toLowerCase().match(/[a-z]+/g) || [];
-  if(words.some(w => MANGLISH_WORDS.has(w))) return 'mllatin';
-  if(words.length >= 3) return 'en';
+  if(words.some(function(w){ return MANGLISH_WORDS.has(w); })) return {lang:'mllatin'};
+  if(words.length >= 3){
+    const eng = words.filter(function(w){ return ENGLISH_COMMON.has(w); }).length;
+    if(eng / words.length >= 0.15 || words.length < 4) return {lang:'en'};
+    // Looks like another language written in English letters (Spanish, French, Hinglish ...): ask the AI once.
+    try{
+      const out = await aiChat('Name the language of the guest message. Answer with only the English name of the language, for example: English, Spanish, French, German, Arabic. If it is an Indian language written in English letters, answer for example: Hindi (English letters). If unsure, answer English.', text, [], true);
+      const name = String(out || '').replace(/[^A-Za-z() ]/g, '').trim();
+      if(!name || /^english/i.test(name)) return {lang:'en'};
+      if(/^malayalam/i.test(name)) return {lang:'mllatin'};
+      return {lang:'other', name: name, re: null};
+    }catch(e){ console.log('LANGUAGE CHECK ERROR ' + e.message); return {lang:'en'}; }
+  }
   return null;
+}
+// Guest message in another language -> English, so dates, prices and quick answers work the same for every language.
+async function toEnglish(text, name){
+  try{
+    const out = await aiChat('Translate the villa guest message below from ' + name + ' into simple English. Write all numbers and dates with normal digits (for example Dec 24, 3 nights). Keep names. Do not answer the message and do not add anything. Output only the English translation.', text, [], true);
+    return out ? out.trim() : text;
+  }catch(e){ console.log('TO-ENGLISH ERROR ' + e.message); return text; }
 }
 async function groqChat(sys, user, prior){
   const turns = buildTurns(prior, user).map(function(t){ return {role: t.role === 'user' ? 'user' : 'assistant', content: t.text}; });
@@ -466,7 +496,7 @@ async function geminiGenerate(model, body){
   }catch(e){ console.log('TIMING gemini ' + model + ' FAILED after ' + (Date.now() - t0) + ' ms'); throw e; }
 }
 async function geminiTranscribe(audioBuffer, hint){
-  let prompt = 'Transcribe this WhatsApp voice message exactly as spoken. Write the words in the language and script the speaker used: Malayalam in Malayalam script, English in English, Hindi in Devanagari. If the speaker mixes languages, keep the mix. Do not translate and do not add comments. Output only the transcript.';
+  let prompt = 'Transcribe this WhatsApp voice message exactly as spoken. Write the words in the language and script the speaker used: Malayalam in Malayalam script, Tamil in Tamil script, Telugu in Telugu script, Kannada in Kannada script, Hindi in Devanagari, English in English, and the same for any other language. If the speaker mixes languages, keep the mix. Do not translate and do not add comments. Output only the transcript.';
   if(hint === 'malayalam') prompt += ' The speaker is speaking Malayalam.';
   if(hint === 'likely') prompt += ' This guest has used Malayalam before, so Malayalam is likely, but write whatever language is actually spoken.';
   const body = {contents:[{parts:[{text: prompt}, {inline_data:{mime_type:'audio/ogg', data: Buffer.from(audioBuffer).toString('base64')}}]}]};
@@ -485,8 +515,8 @@ async function geminiChat(sys, user, prior){
   return geminiText(r);
 }
 // Every reply and translation goes through here: Gemini if switched on, otherwise (or if Gemini fails) Groq.
-async function aiChat(sys, user, prior){
-  if(CHAT_PROVIDER === 'gemini' && GEMINI_API_KEY){
+async function aiChat(sys, user, prior, forTranslation){
+  if(GEMINI_API_KEY && (CHAT_PROVIDER === 'gemini' || (forTranslation && TRANSLATE_PROVIDER === 'gemini'))){
     try{ const out = await geminiChat(sys, user, prior); if(out) return out; console.log('GEMINI REPLY EMPTY - using Groq'); }
     catch(e){ console.log('GEMINI REPLY ERROR ' + geminiErr(e) + ' - using Groq'); }
   }
@@ -496,14 +526,15 @@ async function aiChat(sys, user, prior){
 // Fixed English replies (dates, prices, calendar ...) are translated for Malayalam guests.
 // Safety: if the translation is not Malayalam, or any price, number or link has gone missing,
 // the original English is sent instead. A wrong price is never sent.
-async function translateForGuest(msg){
+async function translateForGuest(msg, langName, scriptRe){
+  langName = langName || 'Malayalam'; if(scriptRe === undefined) scriptRe = /[\u0D00-\u0D7F]/;
   if(!groqReady) return msg;
   try{
     const keep = [];
     const masked = msg.replace(/^Week \d+:.*$/gm, function(m){ keep.push(m); return '[[W' + (keep.length - 1) + ']]'; });
-    const sys = 'You translate messages for a villa guest. Translate the message below into natural, polite, simple Malayalam written in Malayalam script. Keep every number, price, date, time, phone number, link, emoji and mark such as the green tick and red cross exactly as written (never convert digits to Malayalam numerals). Keep placeholders like [[W0]] exactly as they are. Keep the line breaks. Do not add, remove or explain anything. Output only the translation.';
-    let out = await aiChat(sys, masked);
-    if(!out || !/[\u0D00-\u0D7F]/.test(out)) return msg;
+    const sys = 'You translate messages for a villa guest. Translate the message below into natural, polite, simple ' + langName + (scriptRe ? ' written in its own script' : ', using the same writing style (letters) as the guest') + '. Keep every number, price, date, time, phone number, link, emoji and mark such as the green tick and red cross exactly as written (never convert digits to local numerals). Keep placeholders like [[W0]] exactly as they are. Keep the line breaks. Do not add, remove or explain anything. Output only the translation.';
+    let out = await aiChat(sys, masked, [], true);
+    if(!out || (scriptRe && !scriptRe.test(out))) return msg;
     for(let i = 0; i < keep.length; i++){
       if(out.indexOf('[[W' + i + ']]') === -1) return msg;
       out = out.replace('[[W' + i + ']]', keep[i]);
@@ -558,27 +589,26 @@ app.post('/webhook', async (req,res)=>{
         const mediaRes = await MYHTTP.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}});
         const mediaUrl = mediaRes.data && mediaRes.data.url;
         const audioRes = await MYHTTP.get(mediaUrl, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}, responseType:'arraybuffer'});
-        const tr = await transcribeGuestVoice(audioRes.data, mem.lang === 'ml');
+        const tr = await transcribeGuestVoice(audioRes.data, mem.lang === 'ml', !!mem.lang);
         text = tr.text || '';
         if(!text){ await sendText(from, 'Voice message received - please type your dates, e.g. Dec 9'); return res.sendStatus(200); }
         console.log('VOICE TRANSCRIBED ' + from + ' [' + tr.how + '] : ' + text);
-        if(HAS_NEIGHBOUR_SCRIPT.test(text)){ console.log('VOICE UNCLEAR - asked the guest to repeat'); await sendText(from, UNCLEAR_VOICE_TEXT); return res.sendStatus(200); }
+        if(tr.uncertain){ console.log('VOICE UNCLEAR - asked the guest to repeat'); await sendText(from, UNCLEAR_VOICE_TEXT); return res.sendStatus(200); }
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
     } else { return res.sendStatus(200); }
-    const _detected = detectGuestLang(text);
-    if(_detected) mem.lang = _detected;
+    const _det = await detectGuest(text);
+    if(_det){ mem.lang = _det.lang; mem.langName = _det.name || ''; mem.langRe = _det.re || null; }
     mem.isMalayalam = (mem.lang === 'ml');
+    // Another language (Tamil, Hindi, Spanish ...): understand it in English, answer in the guest's language (see the send step).
+    if(_det && _det.lang === 'other'){
+      const _orig = text; text = await toEnglish(text, mem.langName);
+      console.log('LANGUAGE ' + mem.langName + ' | guest said: ' + _orig.slice(0, 120) + ' | understood as: ' + text.slice(0, 120));
+    }
     mem.prior = (mem.history || []).filter(function(h){ return Date.now() - h.t < 6*3600*1000; }).slice(-6);
     rememberTurn(mem, 'user', text);
         const lower = text.toLowerCase();
     
-        // ===== CONFUSION CHECK - Malayalam mixed with other Indian language -> English =====
-    const _hasMalayalam = /[\u0D00-\u0D7F]/.test(text);
-    const _hasOtherIndian = /[\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0980-\u09FF]/.test(text);
-    if(_hasMalayalam && _hasOtherIndian){
-      await sendText(from, 'I am confused between Malayalam and another Indian language.\n\nPlease Type in English.');
-      return res.sendStatus(200);
-    }    // ===== TOURIST PLACES - ALL QUESTIONS -> ONE ANSWER =====
+        // ===== TOURIST PLACES - ALL QUESTIONS -> ONE ANSWER =====
     const _isTouristQ = has(lower, 'tourist') || has(lower, 'sightseeing') || has(lower, 'places to visit') || has(lower, 'places to see') || has(lower, 'tourist spots') || has(lower, 'attraction') || has(lower, 'best place') || has(lower, 'waterfall') || has(lower, 'tea plantation') || has(lower, 'view point') || has(lower, 'viewpoint') || has(lower, 'day trip') || (has(lower, 'nearby') && (has(lower, 'place') || has(lower, 'visit') || has(lower, 'see') || has(lower, 'do') || has(lower, 'go'))) || (has(lower, 'near by') && has(lower, 'place'));
     if(_isTouristQ){
       await sendText(from, 'Here are all tourist places near our villa:\nhttps://pachapp.green/here-around/\n\nWhat dates are you planning?');
@@ -831,53 +861,18 @@ app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Gu
 
 // STEP 5C DONE - CLEAN FILE COMPLETE
 
-// ===== NEW LANGUAGE + TOURIST GUARD - Only this block =====
+// ===== SEND GUARD (v8) - tourist link + reply in the guest's language =====
 const _oldSendText = sendText;
 sendText = async function(to, msg){
   const _lowMsg = msg.toLowerCase();
-  // Punjabi - Block always
-  const _hasPunjabi = /[\u0A00-\u0A7F]/.test(msg);
-  if(_hasPunjabi){
-    msg = 'I did not understand your message.\n\nPlease Type in English.';
-    return _oldSendText(to, msg);
-  }
-  // Tamil - Block always
-  const _hasTamil = /[\u0B80-\u0BFF]/.test(msg);
-  if(_hasTamil){
-    msg = 'I did not understand your message.\n\nPlease Type in English.';
-    return _oldSendText(to, msg);
-  }
-  // Telugu - Block always
-  const _hasTelugu = /[\u0C00-\u0C7F]/.test(msg);
-  if(_hasTelugu){
-    msg = 'I did not understand your message.\n\nPlease Type in English.';
-    return _oldSendText(to, msg);
-  }
   // Tourist - Kalpetta / 2 km without link -> link only
   if( (_lowMsg.includes('kalpetta') || _lowMsg.includes('2 km') || _lowMsg.includes('2 kilometer') || _lowMsg.includes('tourist place')) && !_lowMsg.includes('here-around') ){
     msg = 'For tourist places nearby, please check here:\nhttps://pachapp.green/here-around/';
     return _oldSendText(to, msg);
   }
-  // Malayalam question not recognized -> English only, never Hindi
-  const _gm = memory[to];
-  if(_gm && _gm.isMalayalam){
-    const _hasOtherIndian = /[\u0900-\u0CFF]/.test(msg);
-    const _hasMalayalam = /[\u0D00-\u0D7F]/.test(msg);
-    if(_hasOtherIndian && !_hasMalayalam){
-      msg = 'I did not understand your Malayalam question.\n\nPlease Type in English.';
-      return _oldSendText(to, msg);
-    }
-  }
-  // Foreign - Italian / Indonesian only
-  const _hasAccentedLatin = /[\u00C0-\u00FF]/.test(msg);
-  const _nonEnglishWords = ['ciao','mi dispiace','non sono','grazie','prego','scusa','per favore','vuoi sapere','potresti','gentilmente','buongiorno','buonasera','hola','gracias','por favor','lo siento','bonjour','merci','bitte','danke','hallo','obrigado','olá','boa','halo','saya rasa','tidak terdaftar','tidak','daftar layanan','tersedia','namun','membantu anda','terima kasih'];
-  const _hasNonEnglishWord = _nonEnglishWords.some(w => new RegExp('(?<![a-z])' + w + '(?![a-z])').test(_lowMsg));
-  if(_hasNonEnglishWord){
-    msg = 'I did not understand your message.\n\nPlease Type in English.';
-  }
-  // Malayalam guest: send the reply in Malayalam (fixed English answers are translated, with number and link checks)
-  const _gl = memory[to];
-  if(_gl && _gl.lang === 'ml' && !/[\u0D00-\u0D7F]/.test(msg) && msg.indexOf('Please Type in English') === -1){ msg = await translateForGuest(msg); }
+  const _g = memory[to];
+  if(_g && _g.lang === 'ml' && !/[\u0D00-\u0D7F]/.test(msg)){ msg = await translateForGuest(msg, 'Malayalam', /[\u0D00-\u0D7F]/); }
+  else if(_g && _g.lang === 'other' && _g.langName && !(_g.langRe && _g.langRe.test(msg))){ msg = await translateForGuest(msg, _g.langName, _g.langRe || null); }
   return _oldSendText(to, msg);
 };
 
