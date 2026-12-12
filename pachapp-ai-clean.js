@@ -408,7 +408,23 @@ async function transcribeGuestVoice(audioBuffer, guestUsesMalayalam, langKnown){
   if(STT_PROVIDER === 'gemini' && GEMINI_API_KEY){
     try{
       const g1 = await geminiTranscribe(audioBuffer, guestUsesMalayalam ? 'likely' : '');
-      if(g1) return {text: g1, how: 'gemini'};
+      if(g1){
+        // v8.3: Malayalam is sometimes written in Hindi / Tamil / Kannada letters mixed with English words ("जनवरील room labikkumo?").
+        // In that case only, ask Gemini which language was spoken. If it says Malayalam, transcribe again as Malayalam.
+        const _otherIndic = /[\u0900-\u097F\u0980-\u0CFF]/.test(g1) && !/[\u0D00-\u0D7F]/.test(g1);
+        const _latinWords = (g1.match(/[A-Za-z]{3,}/g) || []).length;
+        if(_otherIndic && (_latinWords > 0 || guestUsesMalayalam)){
+          try{
+            const lang = await geminiAudioLanguage(audioBuffer);
+            console.log('VOICE LANGUAGE CHECK: ' + lang);
+            if(/malayalam/i.test(lang)){
+              const g2 = await geminiTranscribe(audioBuffer, 'malayalam');
+              if(g2 && /[\u0D00-\u0D7F]/.test(g2)) return {text: g2, how: 'gemini, checked as Malayalam'};
+            }
+          }catch(e){ console.log('VOICE LANGUAGE CHECK ERROR ' + geminiErr(e)); }
+        }
+        return {text: g1, how: 'gemini'};
+      }
       console.log('GEMINI VOICE EMPTY - using Groq');
     }catch(e){ console.log('GEMINI VOICE ERROR ' + geminiErr(e) + ' - using Groq'); }
   }
@@ -510,6 +526,10 @@ async function geminiTranscribe(audioBuffer, hint){
   }
   if(lastErr) throw lastErr;
   return '';
+}
+async function geminiAudioLanguage(audioBuffer){
+  const body = {contents:[{parts:[{text: 'Which language is spoken in this voice message? Answer with one word only: Malayalam, Hindi, Tamil, Telugu, Kannada, English, or Other.'}, {inline_data:{mime_type:'audio/ogg', data: Buffer.from(audioBuffer).toString('base64')}}]}]};
+  return geminiText(await geminiGenerate(GEMINI_STT_MODEL, body));
 }
 async function geminiChat(sys, user, prior){
   const contents = buildTurns(prior, user).map(function(t){ return {role: t.role === 'user' ? 'user' : 'model', parts:[{text: t.text}]}; });
