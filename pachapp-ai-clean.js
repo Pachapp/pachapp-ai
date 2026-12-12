@@ -24,9 +24,10 @@ const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'pachapp123';
 //   STT_PROVIDER=gemini   (voice notes -> text)      CHAT_PROVIDER=gemini   (replies and translations)
 // If Gemini fails for any reason, the bot quietly falls back to Groq, exactly as it works today.
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-const STT_PROVIDER = String(process.env.STT_PROVIDER || 'groq').toLowerCase();
-const CHAT_PROVIDER = String(process.env.CHAT_PROVIDER || 'groq').toLowerCase();
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const STT_PROVIDER = String(process.env.STT_PROVIDER || (GEMINI_API_KEY ? 'gemini' : 'groq')).toLowerCase();
+// v7: replies use Gemini automatically when a Gemini key exists. To go back to Groq, set CHAT_PROVIDER=groq in Render.
+const CHAT_PROVIDER = String(process.env.CHAT_PROVIDER || (GEMINI_API_KEY ? 'gemini' : 'groq')).toLowerCase();
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const GEMINI_STT_MODEL = process.env.GEMINI_STT_MODEL || GEMINI_MODEL;
 
 // ===== PACHAPP - CLEAN - GUEST DM ONLY - NO AGENT - NO GROUPS =====
@@ -52,11 +53,11 @@ const FACILITIES = 'Wi-Fi, CCTV, TV, Hot water, Filtered water, Free and Paid Br
 const ACTIVITIES = 'Library (books inside villa), Art Gallery (Photography inside villa), Meeting hall inside villa for 20-40 people, Swimming pool, Pool Jacuzzi in pool';
 const GAMES = 'Chess, Ludo, Snake and ladder, Carrom board, Badminton, Jumping rope';
 const FOOD_INFO = 'Breakfast Free for Full Villa only. Dinner Paid Rs 250. Tea / Coffee Free and Paid options. Kettle in kitchen, not in room.';
-const POOL_INFO = 'Pool Private, Depth 120 cm, Kids allowed with adult, Pool towels not provided, Pool Jacuzzi in pool, Working Yes. Pool: 8 AM to 11 PM. Please always enquire with the staff in charge.';
+const POOL_INFO = 'Pool Private, Depth 120 cm, Kids allowed with adult, Pool towels not provided, Pool Jacuzzi in pool, Working Yes. Pool: 7 AM to 10 PM. Please always enquire with the staff in charge.';
 const PAID_BARBECUE = 'Barbecue - Free for self use, Rs 250 for staff assistance, Rs 750 per 1 Kg of Chicken Barbecue serving.';
 const PAID_CAMPFIRE = 'Campfire - Rs 500.';
 const MUSIC_RENT = 'Music instruments on Rent - Keyboard (Thomman 88 keys): Rs 2000, Roland rhythm pad: Rs 1000, Guitar (Washburn electric): Rs 1000, Tabla: Rs 1000.';
-const TIMINGS = 'Starting time - Pool: 8 AM, Campfire: 7 PM, Music: 7 PM. Closing time - Pool: 11 PM, Music: 11 PM, Campfire: 11 PM, Grill: 11 PM. Swimming pool - please always enquire with the staff in charge.';
+const TIMINGS = 'Starting time - Pool: 7 AM, Campfire: 7 PM, Music: 7 PM. Closing time - Pool: 10 PM, Music: 11 PM, Campfire: 11 PM, Grill: 11 PM. Swimming pool - please always enquire with the staff in charge.';
 const RULES = 'Smoking allowed, but drinks and smokes not allowed in music rooms. Alcohol allowed. Party / DJ allowed, Music till 11 PM. Early check-in / Late check-out charge applies.';
 const PIN_POINTS = '20% Advance mandatory. Advance is not refundable. Balance payments at check-in time. Please show your valid ID at arrival. Diseased are not allowed in the pool. No Outdoor Activities in bad weather.';
 const NEARBY = 'All nearby within 2 km. Tea plantation view Yes, Mountain view Yes.';
@@ -65,7 +66,68 @@ const AMENITIES_SUMMARY = 'Pachapp Pool Villa - Wayanad\n\nArrival: ' + CHECKIN 
 // STEP 1 DONE - Next: Memory + Dates
 // ===== MEMORY - Guest dates remembered in same chat =====
 const memory = {};
-function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0}; return memory[phone]; }
+function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0, history:[]}; return memory[phone]; }
+
+// ===== WORD MATCHING (v7) =====
+// Short words must match as whole words, so "carpet" is not "pet", "team" is not "tea", "separate" is not "rate".
+const STRICT_WORDS = new Set(['pet','tea','dj','qr','utr','rate','free','time','host','help','rule','cost','game','do','go','see','pax','owner']);
+const PREFIX_WORDS = new Set(['reach','guide','place','book','charge','person','image','pics','confirm','reserve','pool','photo']);
+function has(s, w){
+  if(STRICT_WORDS.has(w)) return new RegExp('(?<![a-z])' + w + '(?:s|es)?(?![a-z])').test(s);
+  if(PREFIX_WORDS.has(w)) return new RegExp('(?<![a-z])' + w).test(s);
+  return s.indexOf(w) !== -1;
+}
+
+// ===== CONVERSATION MEMORY (v7) - last messages of each guest, kept 6 hours =====
+function rememberTurn(m, role, text){
+  if(!m || !text) return;
+  const now = Date.now();
+  m.history = (m.history || []).filter(function(h){ return now - h.t < 6*3600*1000; });
+  m.history.push({role: role, text: String(text).slice(0, 500), t: now});
+  if(m.history.length > 10) m.history = m.history.slice(-10);
+}
+// Turns for the AI: alternating user / model, starting with the guest, current message last.
+function buildTurns(prior, current){
+  const out = [];
+  (prior || []).concat([{role:'user', text: current}]).forEach(function(h){
+    if(!out.length && h.role !== 'user') return;
+    if(out.length && out[out.length-1].role === h.role) out[out.length-1].text += '\n' + h.text;
+    else out.push({role: h.role, text: h.text});
+  });
+  return out;
+}
+
+// ===== ALERT TO THE CARETAKER (v7) =====
+// Sent when a guest asks for a person, has a payment / QR problem, asks for pickup, or Hearty fails.
+// WhatsApp only allows free text to someone who messaged this number in the last 24 hours.
+// For a reliable alert, create an approved message template in Meta and set ALERT_TEMPLATE in Render.
+const ALERT_PHONE = String(process.env.ALERT_PHONE || '918943666911').replace(/\D/g, '');
+const ALERT_TEMPLATE = process.env.ALERT_TEMPLATE || '';
+const ALERT_TEMPLATE_LANG = process.env.ALERT_TEMPLATE_LANG || 'en';
+const _alertLast = {};
+async function sendAlert(guest, reason, text){
+  try{
+    const key = guest + '|' + reason; const now = Date.now();
+    if(_alertLast[key] && now - _alertLast[key] < 30*60000) return;
+    _alertLast[key] = now;
+    console.log('ALERT NEEDED: ' + reason + ' | guest ' + guest);
+    if(!ALERT_PHONE || String(guest) === ALERT_PHONE) return;
+    const body = 'Hearty alert: ' + reason + ' | Guest: +' + guest + ' | Message: ' + String(text || '').replace(/\s+/g, ' ').slice(0, 250);
+    const url = 'https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages';
+    const headers = {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}};
+    try{
+      await MYHTTP.post(url, {messaging_product:'whatsapp', to: ALERT_PHONE, type:'text', text:{body: body}}, headers);
+      console.log('ALERT SENT (text)');
+    }catch(e1){
+      const d = e1 && e1.response && e1.response.data && e1.response.data.error;
+      console.log('ALERT TEXT NOT DELIVERED: ' + ((d && d.message) || e1.message));
+      if(ALERT_TEMPLATE){
+        await MYHTTP.post(url, {messaging_product:'whatsapp', to: ALERT_PHONE, type:'template', template:{name: ALERT_TEMPLATE, language:{code: ALERT_TEMPLATE_LANG}, components:[{type:'body', parameters:[{type:'text', text: body.slice(0, 900)}]}]}}, headers);
+        console.log('ALERT SENT (template)');
+      }
+    }
+  }catch(e){ console.log('ALERT FAILED ' + ((e && e.response && e.response.data && JSON.stringify(e.response.data).slice(0,200)) || (e && e.message))); }
+}
 
 // ===== DATES =====
 // Understands: Dec 20 / 20 Dec / 20th Dec / 20/12 / 20.12.2026 / today / tomorrow / day after tomorrow,
@@ -274,44 +336,21 @@ function buildWeekCalendar(year, month, bookedSet){
   return lines.join('\n');
 }
 
-// STEP 3 DONE - Next: Send + Voice + Grok
-// ===== SEND =====
-async function sendText(to, body){
-  if(!PHONE_NUMBER_ID || !WHATSAPP_TOKEN) console.log('MISSING ENV PHONE_NUMBER_ID or WHATSAPP_TOKEN');
-  await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'text', text:{body:body}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
-}
-async function sendImage(to, link, caption){
-  await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{link:link, caption:caption||''}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
-}
-
-// ===== VOICE - Transcribe voice to text - all languages auto-detect =====
-async function transcribeVoice(mediaId){
-  try{
-    const metaRes = await MYHTTP.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}});
-    const mediaUrl = metaRes.data.url;
-    const audioRes = await MYHTTP.get(mediaUrl, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}, responseType:'arraybuffer'});
-    const form = new FormData();
-    form.append('file', new Blob([audioRes.data], {type:'audio/ogg'}), 'voice.ogg');
-    form.append('model', 'whisper-large-v3');
-    const r = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, ...form.getHeaders ? form.getHeaders() : {}}});
-    return r.data && r.data.text ? r.data.text.trim() : '';
-  }catch(e){ console.log('VOICE ERROR ' + e.message); return ''; }
-}
-
 // ===== GROK - Hearty - Reply in same language as guest =====
 let groqReady = false;
 if (GROQ_API_KEY || GEMINI_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
+console.log('ALERTS: ' + (ALERT_TEMPLATE ? 'text, then template ' + ALERT_TEMPLATE : 'text only') + ' to ' + ALERT_PHONE);
 console.log('VOICE ENGINE: ' + (STT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_STT_MODEL + '), Groq as backup' : 'groq whisper') + ' | REPLY ENGINE: ' + (CHAT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_MODEL + '), Groq as backup' : 'groq (' + GROQ_MODEL + ')'));
 async function grokReply(userText, mem){
   if(!groqReady) return null;
   const guestIsMalayalam = /[\u0D00-\u0D7F]/.test(userText) || !!(mem && mem.lang === 'ml');
   const langRule = guestIsMalayalam
     ? ' LANGUAGE RULE (very important): The guest wrote in Malayalam. Reply ONLY in Malayalam script. Do NOT reply in Hindi, Tamil, Telugu, Kannada or any other language. Keep names, prices and links exactly as they are.'
-    : ' LANGUAGE RULE (very important): Reply in the SAME language and style the guest used. If the guest wrote English, reply in English. If the guest wrote Malayalam using English letters, reply the same way in English letters. Never switch to Hindi, Tamil or any other language unless the guest used it first.';
-  const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + langRule + ' CALENDAR RULE (very important): You cannot see the booking calendar. Never say that any date is available, free, vacant or booked. If the guest asks about dates, ask them to type exact dates like "Dec 20 to Dec 22" so the system can check.';
+    : ' LANGUAGE RULE (very important): Reply in the SAME language and style the guest used. If the guest wrote English, reply in English. If the guest wrote Malayalam using English letters, reply the same way in English letters. If the guest writes in any other language than English or Malayalam, reply in simple English.';
+  const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + langRule + ' You can see the recent conversation, so understand short follow-ups like "and the next day?" from it.' + (mem && mem.checkin && mem.checkout ? ' The guest has already chosen ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' (the system checked these dates). You may mention them, but never say yourself that any date is available.' : '') + ' CALENDAR RULE (very important): You cannot see the booking calendar. Never say that any date is available, free, vacant or booked. If the guest asks about dates, ask them to type exact dates like "Dec 20 to Dec 22" so the system can check.';
   async function ask(sys){
-    return (await aiChat(sys, userText)) || null;
+    return (await aiChat(sys, userText, (mem && mem.prior) || [])) || null;
   }
   try{
     let out = await ask(systemPrompt);
@@ -337,22 +376,6 @@ async function sendImage(to, link, caption){
   await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{link:link, caption:caption||''}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
 }
 
-// ===== VOICE - Transcribe voice to text - all languages auto-detect =====
-async function transcribeVoice(mediaId){
-  try{
-    const metaRes = await MYHTTP.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}});
-    const mediaUrl = metaRes.data.url;
-    const audioRes = await MYHTTP.get(mediaUrl, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}, responseType:'arraybuffer'});
-    const form = new FormData();
-    form.append('file', new Blob([audioRes.data], {type:'audio/ogg'}), 'voice.ogg');
-    form.append('model', 'whisper-large-v3');
-    const r = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, ...form.getHeaders ? form.getHeaders() : {}}});
-    return r.data && r.data.text ? r.data.text.trim() : '';
-  }catch(e){ console.log('VOICE ERROR ' + e.message); return ''; }
-}
-
-
-
 // STEP 4 DONE - Next: Amenities + Webhook - Final
 // ===== VOICE FIX - Malayalam voice notes =====
 // Whisper guesses the language by itself. Malayalam is often mistaken for Tamil, Telugu or Kannada.
@@ -363,6 +386,7 @@ const HAS_MALAYALAM = /[\u0D00-\u0D7F]/;
 // (Hindi / Devanagari is not on this list: real Hindi-speaking guests are left alone.)
 const HAS_NEIGHBOUR_SCRIPT = /[\u0980-\u09FF\u0A00-\u0CFF]/;
 const UNCLEAR_VOICE_TEXT = 'ക്ഷമിക്കണം, ശബ്ദം വ്യക്തമായി കേൾക്കാൻ കഴിഞ്ഞില്ല. ദയവായി ഒന്നുകൂടി പറയുകയോ ടൈപ്പ് ചെയ്യുകയോ ചെയ്യാമോ?\n\nSorry, I could not hear that clearly. Please say it again, or type your message.';
+
 async function whisperTranscribe(audioBuffer, forceLang){
   const form = new FormData();
   form.append('file', new Blob([audioBuffer], {type:'audio/ogg'}), 'voice.ogg');
@@ -411,8 +435,9 @@ function detectGuestLang(text){
   if(words.length >= 3) return 'en';
   return null;
 }
-async function groqChat(sys, user){
-  const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: sys}, {role:'user', content: user}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
+async function groqChat(sys, user, prior){
+  const turns = buildTurns(prior, user).map(function(t){ return {role: t.role === 'user' ? 'user' : 'assistant', content: t.text}; });
+  const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: sys}].concat(turns)}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
   const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
   return out ? out.trim() : null;
 }
@@ -436,17 +461,18 @@ async function geminiTranscribe(audioBuffer, hint){
   const r = await geminiGenerate(GEMINI_STT_MODEL, {contents:[{parts:[{text: prompt}, {inline_data:{mime_type:'audio/ogg', data: Buffer.from(audioBuffer).toString('base64')}}]}]});
   return geminiText(r);
 }
-async function geminiChat(sys, user){
-  const r = await geminiGenerate(GEMINI_MODEL, {systemInstruction:{parts:[{text: sys}]}, contents:[{role:'user', parts:[{text: user}]}]});
+async function geminiChat(sys, user, prior){
+  const contents = buildTurns(prior, user).map(function(t){ return {role: t.role === 'user' ? 'user' : 'model', parts:[{text: t.text}]}; });
+  const r = await geminiGenerate(GEMINI_MODEL, {systemInstruction:{parts:[{text: sys}]}, contents: contents});
   return geminiText(r);
 }
 // Every reply and translation goes through here: Gemini if switched on, otherwise (or if Gemini fails) Groq.
-async function aiChat(sys, user){
+async function aiChat(sys, user, prior){
   if(CHAT_PROVIDER === 'gemini' && GEMINI_API_KEY){
-    try{ const out = await geminiChat(sys, user); if(out) return out; console.log('GEMINI REPLY EMPTY - using Groq'); }
+    try{ const out = await geminiChat(sys, user, prior); if(out) return out; console.log('GEMINI REPLY EMPTY - using Groq'); }
     catch(e){ console.log('GEMINI REPLY ERROR ' + geminiErr(e) + ' - using Groq'); }
   }
-  return groqChat(sys, user);
+  return groqChat(sys, user, prior);
 }
 
 // Fixed English replies (dates, prices, calendar ...) are translated for Malayalam guests.
@@ -473,24 +499,24 @@ async function translateForGuest(msg){
 // ===== AMENITIES - Simple answers =====
 function getAmenitiesAnswer(text){
   const t = text.toLowerCase();
-  if(t.includes('pool')) return POOL_INFO;
-  if(t.includes('how many') && t.includes('room')) return ROOMS_INFO;
-  if(t.includes('breakfast') || t.includes('food') || t.includes('dinner') || t.includes('tea') || t.includes('coffee')) return FOOD_INFO;
+  if(has(t, 'pool')) return POOL_INFO;
+  if(has(t, 'how many') && has(t, 'room')) return ROOMS_INFO;
+  if(has(t, 'breakfast') || has(t, 'food') || has(t, 'dinner') || has(t, 'tea') || has(t, 'coffee')) return FOOD_INFO;
  
-if(t.includes('game')) return GAMES;
-  if(t.includes('activit')) return ACTIVITIES;
-  if(t.includes('facility') || t.includes('facilities') || t.includes('amenit')) return FACILITIES;
-  if(t.includes('barbecue') || t.includes('bbq') || t.includes('barbeque')) return PAID_BARBECUE;
-  if(t.includes('campfire') || t.includes('camp fire')) return PAID_CAMPFIRE;
+if(has(t, 'game')) return GAMES;
+  if(has(t, 'activit')) return ACTIVITIES;
+  if(has(t, 'facility') || has(t, 'facilities') || has(t, 'amenit')) return FACILITIES;
+  if(has(t, 'barbecue') || has(t, 'bbq') || has(t, 'barbeque')) return PAID_BARBECUE;
+  if(has(t, 'campfire') || has(t, 'camp fire')) return PAID_CAMPFIRE;
   
-if(t.includes('music') || t.includes('guitar') || t.includes('keyboard')) return MUSIC_RENT;
+if(has(t, 'music') || has(t, 'guitar') || has(t, 'keyboard')) return MUSIC_RENT;
      
-  if(t.includes('timing') || t.includes('time') || t.includes('check-in') || t.includes('checkin') || t.includes('checkout') || t.includes('check-out')) return 'Arrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n' + TIMINGS;
-  if(t.includes('rule')) return RULES;
-  if(t.includes('waterfall') || t.includes('soochippara')) return 'Soochippara Waterfalls is nearby in Wayanad. ' + NEARBY;
-  if(t.includes('nearby') || t.includes('near ') || t.includes('place')) return NEARBY;
-  if(t.includes('parking')) return FACILITIES;
-  if(t.includes('pet')) return 'Pet friendly (Rs 1000 pet charge). ' + FACILITIES;
+  if(has(t, 'timing') || has(t, 'time') || has(t, 'check-in') || has(t, 'checkin') || has(t, 'checkout') || has(t, 'check-out')) return 'Arrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n' + TIMINGS;
+  if(has(t, 'rule')) return RULES;
+  if(has(t, 'waterfall') || has(t, 'soochippara')) return 'Soochippara Waterfalls is nearby in Wayanad. ' + NEARBY;
+  if(has(t, 'nearby') || has(t, 'near ') || has(t, 'place')) return NEARBY;
+  if(has(t, 'parking')) return FACILITIES;
+  if(has(t, 'pet')) return 'Pet friendly (Rs 1000 pet charge). ' + FACILITIES;
   return '';
 }
 
@@ -524,6 +550,8 @@ app.post('/webhook', async (req,res)=>{
     const _detected = detectGuestLang(text);
     if(_detected) mem.lang = _detected;
     mem.isMalayalam = (mem.lang === 'ml');
+    mem.prior = (mem.history || []).filter(function(h){ return Date.now() - h.t < 6*3600*1000; }).slice(-6);
+    rememberTurn(mem, 'user', text);
         const lower = text.toLowerCase();
     
         // ===== CONFUSION CHECK - Malayalam mixed with other Indian language -> English =====
@@ -533,7 +561,7 @@ app.post('/webhook', async (req,res)=>{
       await sendText(from, 'I am confused between Malayalam and another Indian language.\n\nPlease Type in English.');
       return res.sendStatus(200);
     }    // ===== TOURIST PLACES - ALL QUESTIONS -> ONE ANSWER =====
-    const _isTouristQ = lower.includes('tourist') || lower.includes('sightseeing') || lower.includes('places to visit') || lower.includes('places to see') || lower.includes('tourist spots') || lower.includes('attraction') || lower.includes('best place') || lower.includes('waterfall') || lower.includes('tea plantation') || lower.includes('view point') || lower.includes('viewpoint') || lower.includes('day trip') || (lower.includes('nearby') && (lower.includes('place') || lower.includes('visit') || lower.includes('see') || lower.includes('do') || lower.includes('go'))) || (lower.includes('near by') && lower.includes('place'));
+    const _isTouristQ = has(lower, 'tourist') || has(lower, 'sightseeing') || has(lower, 'places to visit') || has(lower, 'places to see') || has(lower, 'tourist spots') || has(lower, 'attraction') || has(lower, 'best place') || has(lower, 'waterfall') || has(lower, 'tea plantation') || has(lower, 'view point') || has(lower, 'viewpoint') || has(lower, 'day trip') || (has(lower, 'nearby') && (has(lower, 'place') || has(lower, 'visit') || has(lower, 'see') || has(lower, 'do') || has(lower, 'go'))) || (has(lower, 'near by') && has(lower, 'place'));
     if(_isTouristQ){
       await sendText(from, 'Here are all tourist places near our villa:\nhttps://pachapp.green/here-around/\n\nWhat dates are you planning?');
       return res.sendStatus(200);
@@ -541,25 +569,25 @@ app.post('/webhook', async (req,res)=>{
 
     // Amenities - full list only for general question
     // Amenities - full list only for general question
-    if(lower.includes('amenit') || lower.includes('facilit') || lower.includes('what is there') || lower.includes('whats there') || lower.includes('what facilities')){
+    if(has(lower, 'amenit') || has(lower, 'facilit') || has(lower, 'what is there') || has(lower, 'whats there') || has(lower, 'what facilities')){
       await sendText(from, AMENITIES_SUMMARY + '\n\nWhat dates are you planning?');
       return res.sendStatus(200);
     }
     // Single amenity - short answer only
-    if(lower.includes('wifi') || lower.includes('wi-fi')){ await sendText(from, 'Yes, Wi-Fi is available, free for all guests.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('parking')){ await sendText(from, 'Yes, free parking for 6 cars.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('pet')){ await sendText(from, 'Yes, pet friendly, Rs 1000 pet charge.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('pool')){ await sendText(from, 'Yes, private pool available. Pool timings 7 AM to 7 PM.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('kitchen')){ await sendText(from, 'Yes, private kitchen with stove, fridge, utensils, kettle.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('breakfast') || lower.includes('dinner') || lower.includes('food')){ await sendText(from, 'Yes, free and paid Breakfast / Dinner available. Please inform in advance.\n\nWhat dates are you planning?'); return res.sendStatus(200); }    
-           if(lower.includes('album') || lower.includes('which album') || lower.includes('which music') || lower.includes('youtube')){ await sendText(from, 'Host Uday Hue is a music composer. If he is there, he will play his own music album as live music.\n\nListen here: https://www.youtube.com/watch?v=7hxF0l5uJZM&list=RD7hxF0l5uJZM&start_radio=1\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('music') || lower.includes('live music') || lower.includes('dj') || lower.includes('keyboard') || lower.includes('guitar') || lower.includes('instrument')){ await sendText(from, 'Yes, live music till 11 PM. Host Uday Hue is a music composer - if he is there, he will play his own music album as live music. Music instruments on Rent - Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000. Music time: 7 PM to 11 PM. Ask which album for YouTube link.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(lower.includes('host') || lower.includes('owner') || lower.includes('who is') || lower.includes('whose villa')){ await sendText(from, 'Our hosts are Uday Hue, Reshma Uday, and Sarwaswa Uday. Host Uday Hue is a music composer.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(has(lower, 'wifi') || has(lower, 'wi-fi')){ await sendText(from, 'Yes, Wi-Fi is available, free for all guests.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(has(lower, 'parking')){ await sendText(from, 'Yes, free parking for 6 cars.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(has(lower, 'pet')){ await sendText(from, 'Yes, pet friendly, Rs 1000 pet charge.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(has(lower, 'pool')){ await sendText(from, 'Yes, private pool available. Pool timings 7 AM to 10 PM.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(has(lower, 'kitchen')){ await sendText(from, 'Yes, private kitchen with stove, fridge, utensils, kettle.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(has(lower, 'breakfast') || has(lower, 'dinner') || has(lower, 'food')){ await sendText(from, 'Yes, free and paid Breakfast / Dinner available. Please inform in advance.\n\nWhat dates are you planning?'); return res.sendStatus(200); }    
+           if(has(lower, 'album') || has(lower, 'which album') || has(lower, 'which music') || has(lower, 'youtube')){ await sendText(from, 'Host Uday Hue is a music composer. If he is there, he will play his own music album as live music.\n\nListen here: https://www.youtube.com/watch?v=7hxF0l5uJZM&list=RD7hxF0l5uJZM&start_radio=1\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(has(lower, 'music') || has(lower, 'live music') || has(lower, 'dj') || has(lower, 'keyboard') || has(lower, 'guitar') || has(lower, 'instrument')){ await sendText(from, 'Yes, live music till 11 PM. Host Uday Hue is a music composer - if he is there, he will play his own music album as live music. Music instruments on Rent - Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000. Music time: 7 PM to 11 PM. Ask which album for YouTube link.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(has(lower, 'host') || has(lower, 'owner') || has(lower, 'who is') || has(lower, 'whose villa')){ await sendText(from, 'Our hosts are Uday Hue, Reshma Uday, and Sarwaswa Uday. Host Uday Hue is a music composer.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
 
     // Photos
-    const isPickup = lower.includes('pickup')
-    if(!isPickup && (lower.includes('photo') || lower.includes('photos') || lower.includes('image') || lower.includes('images') || lower.includes('pics') || lower.includes('picture') || lower.includes('pictures'))){
-      if(lower.includes('more')){
+    const isPickup = has(lower, 'pickup')
+    if(!isPickup && (has(lower, 'photo') || has(lower, 'photos') || has(lower, 'image') || has(lower, 'images') || has(lower, 'pics') || has(lower, 'picture') || has(lower, 'pictures'))){
+      if(has(lower, 'more')){
         if(mem.photoCount===0){
           mem.photoCount=1;
           for(const p of SECOND_PHOTOS){ try{ await sendImage(from,p); }catch(e){ console.log('SEND IMAGE FAIL ' + p); } }
@@ -579,16 +607,18 @@ app.post('/webhook', async (req,res)=>{
     }
     // Pickup
     if(isPickup){
+      sendAlert(from, 'pickup or drop request', text);
       await sendText(from, 'For pickup / drop, please WhatsApp / Call ' + QR_HELP_PHONE + ' - Our team will check and confirm.');
       return res.sendStatus(200);
     }
     // Payment / QR
-    if(lower.includes('qr') || lower.includes('utr') || (lower.includes('payment') && lower.includes('international'))){
+    if(has(lower, 'qr') || has(lower, 'utr') || (has(lower, 'payment') && has(lower, 'international'))){
+      sendAlert(from, 'payment or QR problem', text);
       await sendText(from, QR_HELP_TEXT + '\n\n' + PIN_POINTS);
       return res.sendStatus(200);
     }
        // Price - Full Villa only, form calculates total - if message also has a date, let Dates block handle it
-    if((lower.includes('price') || lower.includes('rate') || lower.includes('cost') || lower.includes('how much') || lower.includes('charge')) && parseDates(text).length===0){
+    if((has(lower, 'price') || has(lower, 'rate') || has(lower, 'cost') || has(lower, 'how much') || has(lower, 'charge')) && parseDates(text).length===0){
       if(mem.checkin && mem.checkout){
         await sendText(from, 'For ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
       } else {
@@ -599,7 +629,7 @@ app.post('/webhook', async (req,res)=>{
 
 // STEP 5A DONE - Next: 5B
         // Calendar request
-    if((lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')) && parseDates(text).length===0){
+    if((has(lower, 'calendar') || has(lower, 'calender') || has(lower, 'availab') || has(lower, 'free')) && parseDates(text).length===0){
       const now = new Date();
       const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
       const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
@@ -669,7 +699,7 @@ app.post('/webhook', async (req,res)=>{
 // STEP 5B DONE - Next: 5C
         // Calendar request
             // Calendar request - only when NO date in message, let Dates handle date + available
-    if((lower.includes('calendar') || lower.includes('calender') || lower.includes('avail') || lower.includes('vacan') || lower.includes('vacca') || lower.includes('free') || lower === 'room' || lower === 'room?' || lower.includes('which dates') || lower.includes('when is it free') || lower.includes('next available')) && parseDates(text).length===0){
+    if((has(lower, 'calendar') || has(lower, 'calender') || has(lower, 'avail') || has(lower, 'vacan') || has(lower, 'vacca') || has(lower, 'free') || lower === 'room' || lower === 'room?' || has(lower, 'which dates') || has(lower, 'when is it free') || has(lower, 'next available')) && parseDates(text).length===0){
       const now = new Date();
       const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
       const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
@@ -682,7 +712,7 @@ app.post('/webhook', async (req,res)=>{
 
 // STEP 5B DONE - Next: 5C
         // Vacancy / Pax - e.g. 14 adults 5 childrens - continuity, never ask date again if memory has date
-    if(lower.includes('vacan') || lower.includes('adult') || lower.includes('children') || lower.includes('child') || lower.includes('guest') || lower.includes('pax') || lower.includes('people') || lower.includes('person')){
+    if(has(lower, 'vacan') || has(lower, 'adult') || has(lower, 'children') || has(lower, 'child') || has(lower, 'guest') || has(lower, 'pax') || has(lower, 'people') || has(lower, 'person')){
       if(mem.checkin && mem.checkout){
         const avail = await checkAvailability(mem.checkin, mem.checkout);
         if(!avail){
@@ -700,7 +730,7 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
     // Book
-    if(lower.includes('book') || lower.includes('confirm') || lower.includes('reserve')){
+    if(has(lower, 'book') || has(lower, 'confirm') || has(lower, 'reserve')){
       if(mem.checkin && mem.checkout){
         await sendText(from, 'Great - Booking form for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
       } else {
@@ -709,23 +739,24 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
     // Hi / Who are you
-    if(lower.includes('who are you') || lower === 'hi' || lower === 'hello' || lower === 'hey' || lower.startsWith('hi ') || lower.startsWith('hello ')){
+    if(has(lower, 'who are you') || lower === 'hi' || lower === 'hello' || lower === 'hey' || lower.startsWith('hi ') || lower.startsWith('hello ')){
       await sendText(from, 'Hi, I am Hearty! the AI Assist of Pachapp!!!');
       return res.sendStatus(200);
     }
         // Help / Caretaker / Directions - always Sreejith, never QR number
-    if(lower.includes('help') || lower.includes('caretaker') || lower.includes('care taker') || lower.includes('assistance') || lower.includes('help line') || lower.includes('helpline') || lower.includes('contact') || lower.includes('call us') || lower.includes('direction') || lower.includes('how to reach') || lower.includes('reach') || lower.includes('location') || lower.includes('address') || lower.includes('guide')){
+    if(has(lower, 'help') || has(lower, 'caretaker') || has(lower, 'care taker') || has(lower, 'assistance') || has(lower, 'help line') || has(lower, 'helpline') || has(lower, 'contact') || has(lower, 'call us') || has(lower, 'direction') || has(lower, 'how to reach') || has(lower, 'reach') || has(lower, 'location') || has(lower, 'address') || has(lower, 'guide')){
+      if(/(?<![a-z])(help|caretaker|care taker|assistance|helpline|call us|contact)/.test(lower)) sendAlert(from, 'guest asked for help or the caretaker', text);
       await sendText(from, 'For any assistance, please call caretaker Sreejith at +91 89436 66911. He is available 24/7 and will guide you step-by-step.');
       return res.sendStatus(200);
     }
     // Grok fallback - same language
       const reply = await grokReply(text, mem);
     if(reply){ await sendText(from, reply); }
-    else { await sendText(from, 'What dates are you planning?'); }
+    else { sendAlert(from, 'Hearty could not answer', text); await sendText(from, 'What dates are you planning?'); }
     return res.sendStatus(200);
   }catch(e){
     console.log('WEBHOOK ERROR ' + e.message);
-    if(_guest){ try{ await sendText(_guest, TROUBLE_TEXT); }catch(_e){ console.log('TROUBLE MESSAGE FAILED ' + _e.message); } }
+    if(_guest){ sendAlert(_guest, 'Hearty had an error', ''); try{ await sendText(_guest, TROUBLE_TEXT); }catch(_e){ console.log('TROUBLE MESSAGE FAILED ' + _e.message); } }
     return res.sendStatus(200);
   }
 });
@@ -822,12 +853,19 @@ sendText = async function(to, msg){
   // Foreign - Italian / Indonesian only
   const _hasAccentedLatin = /[\u00C0-\u00FF]/.test(msg);
   const _nonEnglishWords = ['ciao','mi dispiace','non sono','grazie','prego','scusa','per favore','vuoi sapere','potresti','gentilmente','buongiorno','buonasera','hola','gracias','por favor','lo siento','bonjour','merci','bitte','danke','hallo','obrigado','olá','boa','halo','saya rasa','tidak terdaftar','tidak','daftar layanan','tersedia','namun','membantu anda','terima kasih'];
-  const _hasNonEnglishWord = _nonEnglishWords.some(w => _lowMsg.includes(w));
-  if(_hasAccentedLatin || _hasNonEnglishWord){
+  const _hasNonEnglishWord = _nonEnglishWords.some(w => new RegExp('(?<![a-z])' + w + '(?![a-z])').test(_lowMsg));
+  if(_hasNonEnglishWord){
     msg = 'I did not understand your message.\n\nPlease Type in English.';
   }
   // Malayalam guest: send the reply in Malayalam (fixed English answers are translated, with number and link checks)
   const _gl = memory[to];
   if(_gl && _gl.lang === 'ml' && !/[\u0D00-\u0D7F]/.test(msg) && msg.indexOf('Please Type in English') === -1){ msg = await translateForGuest(msg); }
   return _oldSendText(to, msg);
+};
+
+// v7: remember what Hearty said, so the next answer can use the conversation
+const _guardedSend = sendText;
+sendText = async function(to, msg){
+  rememberTurn(memory[to], 'model', msg);
+  return _guardedSend(to, msg);
 };
