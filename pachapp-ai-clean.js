@@ -25,10 +25,12 @@ const VERIFY_TOKEN = process.env.VERIFY_TOKEN || 'pachapp123';
 // If Gemini fails for any reason, the bot quietly falls back to Groq, exactly as it works today.
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 const STT_PROVIDER = String(process.env.STT_PROVIDER || (GEMINI_API_KEY ? 'gemini' : 'groq')).toLowerCase();
-// v7: replies use Gemini automatically when a Gemini key exists. To go back to Groq, set CHAT_PROVIDER=groq in Render.
-const CHAT_PROVIDER = String(process.env.CHAT_PROVIDER || (GEMINI_API_KEY ? 'gemini' : 'groq')).toLowerCase();
+// v7.2: replies use Groq (fast). Set CHAT_PROVIDER=gemini in Render only if you want Gemini to write the replies.
+const CHAT_PROVIDER = String(process.env.CHAT_PROVIDER || 'groq').toLowerCase();
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const GEMINI_STT_MODEL = process.env.GEMINI_STT_MODEL || GEMINI_MODEL;
+// v7.2: if the first voice model is busy or slow, the next one is tried (then Groq). Change in Render with GEMINI_STT_FALLBACK.
+const GEMINI_STT_FALLBACK = (process.env.GEMINI_STT_FALLBACK || 'gemini-3.8-flash').split(',').map(function(x){ return x.trim(); }).filter(Boolean);
 
 // ===== PACHAPP - CLEAN - GUEST DM ONLY - NO AGENT - NO GROUPS =====
 const GITHUB_BASE = 'https://raw.githubusercontent.com/Pachapp/pachapp-ai/main/';
@@ -454,7 +456,7 @@ function geminiErr(e){
   return (d && d.error && d.error.message) ? String(d.error.message).slice(0, 200) : String((e && e.message) || e);
 }
 // v7.1: Gemini gets a time limit. If it is slow, the bot moves on to Groq instead of making the guest wait.
-const GEMINI_TIMEOUT_MS = parseInt(process.env.GEMINI_TIMEOUT_MS || '8000', 10);
+const GEMINI_TIMEOUT_MS = parseInt(process.env.GEMINI_TIMEOUT_MS || '6000', 10);
 async function geminiGenerate(model, body){
   const t0 = Date.now();
   try{
@@ -467,8 +469,15 @@ async function geminiTranscribe(audioBuffer, hint){
   let prompt = 'Transcribe this WhatsApp voice message exactly as spoken. Write the words in the language and script the speaker used: Malayalam in Malayalam script, English in English, Hindi in Devanagari. If the speaker mixes languages, keep the mix. Do not translate and do not add comments. Output only the transcript.';
   if(hint === 'malayalam') prompt += ' The speaker is speaking Malayalam.';
   if(hint === 'likely') prompt += ' This guest has used Malayalam before, so Malayalam is likely, but write whatever language is actually spoken.';
-  const r = await geminiGenerate(GEMINI_STT_MODEL, {contents:[{parts:[{text: prompt}, {inline_data:{mime_type:'audio/ogg', data: Buffer.from(audioBuffer).toString('base64')}}]}]});
-  return geminiText(r);
+  const body = {contents:[{parts:[{text: prompt}, {inline_data:{mime_type:'audio/ogg', data: Buffer.from(audioBuffer).toString('base64')}}]}]};
+  const models = [GEMINI_STT_MODEL].concat(GEMINI_STT_FALLBACK.filter(function(m){ return m !== GEMINI_STT_MODEL; })).slice(0, 2);
+  let lastErr = null;
+  for(const m of models){
+    try{ const out = geminiText(await geminiGenerate(m, body)); if(out) return out; }
+    catch(e){ lastErr = e; console.log('GEMINI VOICE MODEL ' + m + ' FAILED: ' + geminiErr(e)); }
+  }
+  if(lastErr) throw lastErr;
+  return '';
 }
 async function geminiChat(sys, user, prior){
   const contents = buildTurns(prior, user).map(function(t){ return {role: t.role === 'user' ? 'user' : 'model', parts:[{text: t.text}]}; });
