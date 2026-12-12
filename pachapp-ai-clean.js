@@ -392,6 +392,8 @@ const HAS_MALAYALAM = /[\u0D00-\u0D7F]/;
 // Scripts that mean "the voice note was heard wrongly" at a Kerala resort: Bengali, Punjabi, Gujarati, Odia, Tamil, Telugu, Kannada.
 // (Hindi / Devanagari is not on this list: real Hindi-speaking guests are left alone.)
 const HAS_NEIGHBOUR_SCRIPT = /[\u0980-\u09FF\u0A00-\u0CFF]/;
+// v8.2: Groq Whisper also hears Malayalam as Urdu / Arabic script. Used only for Groq backup results.
+const WHISPER_SUSPECT = /[\u0600-\u06FF\u0980-\u09FF\u0A00-\u0CFF]/;
 const UNCLEAR_VOICE_TEXT = 'ക്ഷമിക്കണം, ശബ്ദം വ്യക്തമായി കേൾക്കാൻ കഴിഞ്ഞില്ല. ദയവായി ഒന്നുകൂടി പറയുകയോ ടൈപ്പ് ചെയ്യുകയോ ചെയ്യാമോ?\n\nSorry, I could not hear that clearly. Please say it again, or type your message.';
 
 async function whisperTranscribe(audioBuffer, forceLang){
@@ -413,11 +415,11 @@ async function transcribeGuestVoice(audioBuffer, guestUsesMalayalam, langKnown){
   // Groq Whisper backup. Whisper often hears Malayalam as Tamil / Telugu / Kannada. A guest we do not know yet,
   // or one who used Malayalam before, gets one retry as Malayalam. A guest known to speak another language is left alone.
   const first = await whisperTranscribe(audioBuffer, null);
-  const wrongScript = HAS_NEIGHBOUR_SCRIPT.test(first) || (guestUsesMalayalam && /[\u0900-\u097F]/.test(first));
+  const wrongScript = WHISPER_SUSPECT.test(first) || (guestUsesMalayalam && /[\u0900-\u097F]/.test(first));
   if(wrongScript && (guestUsesMalayalam || !langKnown)){
     try{
       const second = await whisperTranscribe(audioBuffer, 'ml');
-      if(second && !HAS_NEIGHBOUR_SCRIPT.test(second)) return {text: second, how: 'retried as Malayalam'};
+      if(second && !WHISPER_SUSPECT.test(second)) return {text: second, how: 'retried as Malayalam'};
     }catch(e){ console.log('VOICE RETRY ERROR ' + e.message); }
     if(guestUsesMalayalam) return {text: first, how: 'auto', uncertain: true};
   }
@@ -486,7 +488,7 @@ function geminiErr(e){
   return (d && d.error && d.error.message) ? String(d.error.message).slice(0, 200) : String((e && e.message) || e);
 }
 // v7.1: Gemini gets a time limit. If it is slow, the bot moves on to Groq instead of making the guest wait.
-const GEMINI_TIMEOUT_MS = parseInt(process.env.GEMINI_TIMEOUT_MS || '6000', 10);
+const GEMINI_TIMEOUT_MS = parseInt(process.env.GEMINI_TIMEOUT_MS || '8000', 10);
 async function geminiGenerate(model, body){
   const t0 = Date.now();
   try{
