@@ -60,37 +60,102 @@ const memory = {};
 function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0}; return memory[phone]; }
 
 // ===== DATES =====
+// Understands: Dec 20 / 20 Dec / 20th Dec / 20/12 / 20.12.2026 / today / tomorrow / day after tomorrow,
+// ranges: 20 to 22 Dec, 20-22 Dec, Dec 20-22, Dec 20 to 22, 20 Dec to 22, Dec 20 to Dec 23,
+// "Dec 19 for 3 nights", and a bare "on 21st" or "is 20 available" (this month, or next month if it has passed).
+// Malayalam month names work too. "Today" follows Indian time, not the server's clock.
+const MONTHS = {jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3, may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7, sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11,
+  'ജനുവരി':0, 'ഫെബ്രുവരി':1, 'മാർച്ച്':2, 'മാര്‍‍ച്ച്':2, 'ഏപ്രിൽ':3, 'ഏപ്രില്‍':3, 'മെയ്':4, 'ജൂൺ':5, 'ജൂണ്‍':5, 'ജൂലൈ':6, 'ഓഗസ്റ്റ്':7, 'സെപ്റ്റംബർ':8, 'സെപ്റ്റംബര്‍':8, 'ഒക്ടോബർ':9, 'ഒക്ടോബര്‍':9, 'നവംബർ':10, 'നവംബര്‍':10, 'ഡിസംബർ':11, 'ഡിസംബര്‍':11};
+const MONTH_RE = '(?<![a-z])(?:' + Object.keys(MONTHS).sort(function(a,b){ return b.length - a.length; }).join('|') + ')(?![a-z])';
+const RANGE_SEP = '(?:-|–|—|to|till|until|through|മുതൽ)';
+const PAX_WORDS = '(?:adult|people|person|guest|child|kid|pax|night|room|member|head|of us)';
+function todayLocal(){
+  try{
+    const p = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata'}).format(new Date()).split('-').map(Number);
+    return new Date(p[0], p[1]-1, p[2]);
+  }catch(e){ const t = new Date(); t.setHours(0,0,0,0); return t; }
+}
+function mkDate(today, mo, d, y){
+  if(!(d >= 1 && d <= 31 && mo >= 0 && mo <= 11)) return null;
+  const year = y || today.getFullYear();
+  let dt = new Date(year, mo, d);
+  if(dt.getMonth() !== mo) return null;
+  if(!y && dt < today) dt = new Date(year + 1, mo, d);
+  return dt;
+}
+function dayOnly(today, d){
+  let dt = new Date(today.getFullYear(), today.getMonth(), d);
+  if(dt.getDate() !== d) return null;
+  if(dt < today){ dt = new Date(today.getFullYear(), today.getMonth() + 1, d); if(dt.getDate() !== d) return null; }
+  return dt;
+}
 function parseDates(text){
-  const lower = text.toLowerCase();
-  const today = new Date(); today.setHours(0,0,0,0);
-  const tomorrow = new Date(today.getTime()+86400000);
+  const today = todayLocal();
+  const tomorrow = new Date(today.getTime() + 86400000);
+  const lower = String(text).toLowerCase().replace(/(\d)\s*(st|nd|rd|th)\b/g, '$1');
+  if(lower.includes('day after tomorrow')){ const x = new Date(today.getTime() + 2*86400000); return [x, new Date(x.getTime() + 86400000)]; }
   if(lower.includes('today') && lower.includes('tomorrow')){ return [today, tomorrow]; }
   if(lower.includes('today')){ return [today, tomorrow]; }
-  if(lower.includes('tomorrow')){ return [tomorrow, new Date(tomorrow.getTime()+86400000)]; }
-  const months = {jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3, may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7, sep:8, sept:8, september:8, oct:9, october:9, nov:10, november:10, dec:11, december:11};
+  if(lower.includes('tomorrow')){ return [tomorrow, new Date(tomorrow.getTime() + 86400000)]; }
   const dates = [];
-  const re1 = /(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})/g;
-  let m;
-  while((m=re1.exec(lower))!==null){
-    let d=parseInt(m[1],10), mo=parseInt(m[2],10)-1;
-    if(mo>=0 && mo<12 && d>=1 && d<=31){
-      let y=new Date().getFullYear();
-      let dt=new Date(y,mo,d);
-      if(dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1);
-      dates.push(dt);
+  function add(dt){ if(dt && !dates.find(function(x){ return x.getTime() === dt.getTime(); })) dates.push(dt); }
+  const nm = lower.match(/(\d{1,2})\s*nights?\b/);
+  const nights = nm ? parseInt(nm[1], 10) : 0;
+  let rest = ' ' + lower + ' ';
+
+  // ranges that name the month once: "20 to 22 dec", "dec 20-22", "20 dec to 22"
+  const reA = new RegExp('(\\d{1,2})\\s*' + RANGE_SEP + '\\s*(\\d{1,2})\\s*(' + MONTH_RE + ')', 'g');
+  rest = rest.replace(reA, function(all, d1, d2, mon){
+    const mo = MONTHS[mon]; const x = mkDate(today, mo, parseInt(d1,10)); const y = mkDate(today, mo, parseInt(d2,10));
+    add(x); if(x && y && y > x) add(y); return ' ';
+  });
+  const reB = new RegExp('(' + MONTH_RE + ')\\s*(\\d{1,2})\\s*' + RANGE_SEP + '\\s*(\\d{1,2})(?!\\d|\\s*(?:[\\/.]\\d|:|am\\b|pm\\b))', 'g');
+  rest = rest.replace(reB, function(all, mon, d1, d2){
+    const mo = MONTHS[mon]; const x = mkDate(today, mo, parseInt(d1,10)); const y = mkDate(today, mo, parseInt(d2,10));
+    add(x); if(x && y && y > x) add(y); return ' ';
+  });
+  const reC = new RegExp('(\\d{1,2})\\s*(' + MONTH_RE + ')\\s*' + RANGE_SEP + '\\s*(\\d{1,2})(?!\\d|\\s*(?:' + MONTH_RE + '|[\\/.]\\d|:|am\\b|pm\\b))', 'g');
+  rest = rest.replace(reC, function(all, d1, mon, d2){
+    const mo = MONTHS[mon]; const x = mkDate(today, mo, parseInt(d1,10)); const y = mkDate(today, mo, parseInt(d2,10));
+    add(x); if(x && y && y > x) add(y); return ' ';
+  });
+
+  // numbers only: 20/12, 20-12, 20.12.2026
+  rest = rest.replace(/(\d{1,2})\s*[\/\-\.]\s*(\d{1,2})(?:\s*[\/\-\.]\s*(\d{2,4}))?/g, function(all, p, q, r){
+    const d = parseInt(p, 10), mo = parseInt(q, 10) - 1;
+    if(mo < 0 || mo > 11 || d < 1 || d > 31) return all;
+    let y = r ? parseInt(r, 10) : 0; if(y && y < 100) y += 2000;
+    add(mkDate(today, mo, d, y || undefined)); return ' ';
+  });
+
+  // month word with a day beside it: "dec 20", "20 dec", "dec 20 to dec 23"
+  const parts = rest.replace(/[,.?!;:()]/g, ' ').split(/\s+/).filter(Boolean);
+  for(let i = 0; i < parts.length; i++){
+    const mo = MONTHS[parts[i]];
+    if(mo === undefined) continue;
+    let d = null;
+    if(i > 0 && /^\d{1,2}$/.test(parts[i-1])) d = parseInt(parts[i-1], 10);
+    else if(i + 1 < parts.length && /^\d{1,2}$/.test(parts[i+1])) d = parseInt(parts[i+1], 10);
+    if(d) add(mkDate(today, mo, d));
+  }
+
+  // no month written at all: "is 20 available", "book on 21st", "is 20 to 22 available"
+  if(dates.length === 0 && /availab|vacan|free|book|stay|room|date|reserve|ലഭ്യ|ബുക്ക്/.test(lower)){
+    const guard = '(?!\\d|\\s*(?:[\\/.]\\d|:|am\\b|pm\\b|' + PAX_WORDS + '))';
+    let found = false;
+    for(const mm of lower.matchAll(new RegExp('(\\d{1,2})\\s*' + RANGE_SEP + '\\s*(\\d{1,2})' + guard, 'g'))){
+      const x = dayOnly(today, parseInt(mm[1], 10)), y = dayOnly(today, parseInt(mm[2], 10));
+      if(x){ add(x); if(y && y > x) add(y); found = true; }
+    }
+    if(!found){
+      for(const mm of lower.matchAll(new RegExp('(?:^|[^a-z])(?:on|from|till|until|date|the)\\s+(\\d{1,2})' + guard, 'g'))){ add(dayOnly(today, parseInt(mm[1], 10))); }
+      for(const mm of lower.matchAll(/(?:^|[^\d])(\d{1,2})\s+(?:is\s+|are\s+)?(?:available|avail|free|vacant|booked)/g)){ add(dayOnly(today, parseInt(mm[1], 10))); }
     }
   }
-  const parts = lower.replace(/,/g,' ').split(/\s+/);
-  for(let i=0;i<parts.length;i++){
-    if(months[parts[i]]!==undefined){
-      let mo=months[parts[i]];
-      let d=null;
-      if(i>0 && /^\d{1,2}$/.test(parts[i-1])) d=parseInt(parts[i-1],10);
-      else if(i+1<parts.length && /^\d{1,2}$/.test(parts[i+1])) d=parseInt(parts[i+1],10);
-      if(d){ let y=new Date().getFullYear(); let dt=new Date(y,mo,d); if(dt < new Date(new Date().setHours(0,0,0,0))) dt.setFullYear(y+1); if(!dates.find(x=>x.getTime()===dt.getTime())) dates.push(dt); }
-    }
-  }
-  return dates.sort((a,b)=>a-b);
+
+  dates.sort(function(a, b){ return a - b; });
+  if(dates.length === 1 && nights > 0) return [dates[0], new Date(dates[0].getTime() + nights * 86400000)];
+  return dates;
 }
 function fmt(d){ return d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}); }
 function toISO(d){ return d.toISOString().slice(0,10); }
@@ -98,9 +163,9 @@ function toISO(d){ return d.toISOString().slice(0,10); }
 // STEP 2 DONE - Next: Availability + Calendar
 // ===== AVAILABILITY - Check Bookings table =====
 // Fix 1: reads ALL bookings (Airtable hands over 100 at a time), not only the first 100.
-// Fix 2: remembers the list for a few minutes, so Airtable is not called on every message.
+// Fix 2: remembers the list for about a minute (change with BOOKINGS_CACHE_SECONDS in Render), so Airtable is not called on every message.
 // Fix 3: if Airtable cannot be reached, this raises an error. It no longer answers "available".
-const BOOKINGS_CACHE_MS = 5 * 60 * 1000;
+const BOOKINGS_CACHE_MS = (parseInt(process.env.BOOKINGS_CACHE_SECONDS, 10) >= 0 ? parseInt(process.env.BOOKINGS_CACHE_SECONDS, 10) : 60) * 1000;
 let _bookingsCache = {at: 0, records: null};
 async function fetchAllBookings(fresh){
   if(!fresh && _bookingsCache.records && (Date.now() - _bookingsCache.at) < BOOKINGS_CACHE_MS) return _bookingsCache.records;
@@ -117,18 +182,44 @@ async function fetchAllBookings(fresh){
     pages++;
   }while(offset && pages < 50);
   _bookingsCache = {at: Date.now(), records: records};
+  let _skipped = 0;
+  for(const r of records){ if(bookingDates(r.fields || {}) === null) _skipped++; }
+  console.log('BOOKINGS LOADED: ' + records.length + ' rows, ' + _skipped + ' without usable dates');
   return records;
+}
+// Reads one booking row. Column names are matched loosely (Checkin, Check-in, Check In, Arrival ...).
+// A row with a check-in date but no check-out date uses the Nights column, or else 1 night,
+// so it still blocks the date instead of being ignored. Returns false for cancelled rows,
+// null for rows with no usable date.
+function pickField(f, names){
+  for(const name of names){
+    for(const k of Object.keys(f)){
+      if(k.toLowerCase().replace(/[^a-z]/g,'') === name && f[k]) return f[k];
+    }
+  }
+  return null;
+}
+function bookingDates(f){
+  const status = String(f.Status || '').trim().toLowerCase();
+  if(status === 'cancelled' || status === 'canceled') return false;
+  const inRaw = pickField(f, ['checkin','checkindate','arrival','arrivaldate','startdate','from','date']);
+  if(!inRaw) return null;
+  const eIn = new Date(inRaw);
+  if(isNaN(eIn.getTime())) return null;
+  const outRaw = pickField(f, ['checkout','checkoutdate','departure','departuredate','enddate','to']);
+  let eOut = outRaw ? new Date(outRaw) : null;
+  if(!eOut || isNaN(eOut.getTime())){
+    const n = parseInt(pickField(f, ['nights','night','numberofnights']), 10);
+    eOut = new Date(eIn.getTime() + 86400000 * (n > 0 ? n : 1));
+  }
+  return {eIn: eIn, eOut: eOut};
 }
 async function checkAvailability(checkin, checkout, fresh){
   const records = await fetchAllBookings(fresh);
   for(const r of records){
-    const f = r.fields || {};
-    if(f.Status === 'Cancelled') continue;
-    const exIn = f.Checkin || f['Check-in'] || f.CheckIn || f.Date;
-    const exOut = f.Checkout || f['Check-out'] || f.CheckOut;
-    if(!exIn || !exOut) continue;
-    const eIn = new Date(exIn), eOut = new Date(exOut);
-    if(checkin < eOut && checkout > eIn) return false;
+    const b = bookingDates(r.fields || {});
+    if(!b) continue;
+    if(checkin < b.eOut && checkout > b.eIn) return false;
   }
   return true;
 }
@@ -138,14 +229,10 @@ async function getBookedDaysForMonth(year, month){
   const records = await fetchAllBookings();
   const booked = new Set();
   for(const r of records){
-    const f = r.fields || {};
-    if(f.Status === 'Cancelled') continue;
-    const exIn = f.Checkin || f['Check-in'] || f.CheckIn || f.Date;
-    const exOut = f.Checkout || f['Check-out'] || f.CheckOut;
-    if(!exIn || !exOut) continue;
-    let d = new Date(exIn);
-    const out = new Date(exOut);
-    while(d < out){
+    const b = bookingDates(r.fields || {});
+    if(!b) continue;
+    let d = new Date(b.eIn.getTime());
+    while(d < b.eOut){
       if(d.getFullYear()===year && d.getMonth()===month){
         booked.add(d.getDate());
       }
@@ -203,14 +290,14 @@ async function transcribeVoice(mediaId){
 // ===== GROK - Hearty - Reply in same language as guest =====
 let groqReady = false;
 if (GROQ_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
-const GROQ_MODEL = 'openai/gpt-oss-20b';
+const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
 async function grokReply(userText, mem){
   if(!groqReady) return null;
-  const guestIsMalayalam = /[\u0D00-\u0D7F]/.test(userText);
+  const guestIsMalayalam = /[\u0D00-\u0D7F]/.test(userText) || !!(mem && mem.lang === 'ml');
   const langRule = guestIsMalayalam
     ? ' LANGUAGE RULE (very important): The guest wrote in Malayalam. Reply ONLY in Malayalam script. Do NOT reply in Hindi, Tamil, Telugu, Kannada or any other language. Keep names, prices and links exactly as they are.'
     : ' LANGUAGE RULE (very important): Reply in the SAME language and style the guest used. If the guest wrote English, reply in English. If the guest wrote Malayalam using English letters, reply the same way in English letters. Never switch to Hindi, Tamil or any other language unless the guest used it first.';
-  const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + langRule;
+  const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + langRule + ' CALENDAR RULE (very important): You cannot see the booking calendar. Never say that any date is available, free, vacant or booked. If the guest asks about dates, ask them to type exact dates like "Dec 20 to Dec 22" so the system can check.';
   async function ask(sys){
     const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: sys}, {role:'user', content: userText}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
     const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
@@ -221,6 +308,10 @@ async function grokReply(userText, mem){
     // Malayalam guest but the answer is not in Malayalam: ask once more, more firmly
     if(guestIsMalayalam && out && !/[\u0D00-\u0D7F]/.test(out)){
       out = await ask(systemPrompt + ' Your previous answer was NOT in Malayalam. Answer again, ONLY in Malayalam script.');
+    }
+    const _dateish = /\d/.test(userText) || new RegExp(MONTH_RE, 'i').test(userText) || /weekend|tomorrow|today|next week|holiday|festival|christmas|new year|onam|vishu|diwali|eid/i.test(userText);
+    if(out && _dateish && /(?:is|are|will be|still|currently|be)\s+(?:available|free|vacant|open)\b|available\s+(?:for|on|from)\b|\bvacant\b/i.test(out)){
+      out = 'What dates are you planning? Please type them like: Dec 20 to Dec 22, and I will check the calendar for you.';
     }
     return out;
   }catch(e){ console.log('GROK ERROR ' + e.message); return null; }
@@ -267,15 +358,54 @@ async function whisperTranscribe(audioBuffer, forceLang){
   const tr = await MYHTTP.post('https://api.groq.com/openai/v1/audio/transcriptions', form, {headers:{Authorization:'Bearer ' + GROQ_API_KEY}});
   return ((tr.data && tr.data.text) || '').trim();
 }
-async function transcribeGuestVoice(audioBuffer){
+async function transcribeGuestVoice(audioBuffer, guestUsesMalayalam){
   const first = await whisperTranscribe(audioBuffer, null);
-  if(HAS_NEIGHBOUR_SCRIPT.test(first)){
+  // Wrong script: Tamil / Telugu / Kannada. For a guest who already used Malayalam, Hindi script too.
+  const wrongScript = HAS_NEIGHBOUR_SCRIPT.test(first) || (guestUsesMalayalam && /[\u0900-\u097F]/.test(first));
+  if(wrongScript){
     try{
       const second = await whisperTranscribe(audioBuffer, 'ml');
       if(second) return {text: second, how: 'retried as Malayalam'};
     }catch(e){ console.log('VOICE RETRY ERROR ' + e.message); }
   }
   return {text: first, how: 'auto'};
+}
+
+// ===== LANGUAGE MEMORY - which language is this guest using? =====
+// 'ml' = Malayalam script (typed or from a voice note), 'mllatin' = Malayalam in English letters, 'en' = English.
+// Short messages such as "ok" or "Dec 20" do not change it, so a Malayalam guest stays a Malayalam guest.
+const MANGLISH_WORDS = new Set(['undo','undoo','illa','ethra','ethre','enthu','entha','evide','evideya','venam','venda','cheyyam','cheyyan','ningal','ningalude','njan','njangal','ente','aanu','aano','alle','sheri','pinne','ivide','avide','okke','kittumo','kittum','tharamo','tharumo','parayu','parayamo','vilikku','varunnu','nalla','mathi','ellam','chilavu','kuttikal','thamasam']);
+function detectGuestLang(text){
+  if(/[\u0D00-\u0D7F]/.test(text)) return 'ml';
+  const words = String(text).toLowerCase().match(/[a-z]+/g) || [];
+  if(words.some(w => MANGLISH_WORDS.has(w))) return 'mllatin';
+  if(words.length >= 3) return 'en';
+  return null;
+}
+async function groqChat(sys, user){
+  const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: sys}, {role:'user', content: user}]}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
+  const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
+  return out ? out.trim() : null;
+}
+// Fixed English replies (dates, prices, calendar ...) are translated for Malayalam guests.
+// Safety: if the translation is not Malayalam, or any price, number or link has gone missing,
+// the original English is sent instead. A wrong price is never sent.
+async function translateForGuest(msg){
+  if(!groqReady) return msg;
+  try{
+    const keep = [];
+    const masked = msg.replace(/^Week \d+:.*$/gm, function(m){ keep.push(m); return '[[W' + (keep.length - 1) + ']]'; });
+    const sys = 'You translate messages for a villa guest. Translate the message below into natural, polite, simple Malayalam written in Malayalam script. Keep every number, price, date, time, phone number, link, emoji and mark such as the green tick and red cross exactly as written (never convert digits to Malayalam numerals). Keep placeholders like [[W0]] exactly as they are. Keep the line breaks. Do not add, remove or explain anything. Output only the translation.';
+    let out = await groqChat(sys, masked);
+    if(!out || !/[\u0D00-\u0D7F]/.test(out)) return msg;
+    for(let i = 0; i < keep.length; i++){
+      if(out.indexOf('[[W' + i + ']]') === -1) return msg;
+      out = out.replace('[[W' + i + ']]', keep[i]);
+    }
+    const mustKeep = (masked.replace(/\[\[W\d+\]\]/g, '').match(/https?:\/\/\S+|\d[\d,.]*/g) || []).map(function(t){ return t.replace(/[.,]+$/, ''); });
+    for(const t of mustKeep){ if(t && out.indexOf(t) === -1) return msg; }
+    return out;
+  }catch(e){ console.log('TRANSLATE ERROR ' + e.message); return msg; }
 }
 
 // ===== AMENITIES - Simple answers =====
@@ -322,13 +452,15 @@ app.post('/webhook', async (req,res)=>{
         const mediaRes = await MYHTTP.get('https://graph.facebook.com/v22.0/' + mediaId, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}});
         const mediaUrl = mediaRes.data && mediaRes.data.url;
         const audioRes = await MYHTTP.get(mediaUrl, {headers:{Authorization:'Bearer '+WHATSAPP_TOKEN}, responseType:'arraybuffer'});
-        const tr = await transcribeGuestVoice(audioRes.data);
+        const tr = await transcribeGuestVoice(audioRes.data, mem.lang === 'ml');
         text = tr.text || '';
         if(!text){ await sendText(from, 'Voice message received - please type your dates, e.g. Dec 9'); return res.sendStatus(200); }
         console.log('VOICE TRANSCRIBED ' + from + ' [' + tr.how + '] : ' + text);
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
     } else { return res.sendStatus(200); }
-    mem.isMalayalam = /[\u0D00-\u0D7F]/.test(text);
+    const _detected = detectGuestLang(text);
+    if(_detected) mem.lang = _detected;
+    mem.isMalayalam = (mem.lang === 'ml');
         const lower = text.toLowerCase();
     
         // ===== CONFUSION CHECK - Malayalam mixed with other Indian language -> English =====
@@ -404,7 +536,7 @@ app.post('/webhook', async (req,res)=>{
 
 // STEP 5A DONE - Next: 5B
         // Calendar request
-    if(lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')){
+    if((lower.includes('calendar') || lower.includes('calender') || lower.includes('availab') || lower.includes('free')) && parseDates(text).length===0){
       const now = new Date();
       const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
       const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
@@ -623,5 +755,8 @@ sendText = async function(to, msg){
   if(_hasAccentedLatin || _hasNonEnglishWord){
     msg = 'I did not understand your message.\n\nPlease Type in English.';
   }
+  // Malayalam guest: send the reply in Malayalam (fixed English answers are translated, with number and link checks)
+  const _gl = memory[to];
+  if(_gl && _gl.lang === 'ml' && !/[\u0D00-\u0D7F]/.test(msg) && msg.indexOf('Please Type in English') === -1){ msg = await translateForGuest(msg); }
   return _oldSendText(to, msg);
 };
