@@ -437,7 +437,9 @@ function detectGuestLang(text){
 }
 async function groqChat(sys, user, prior){
   const turns = buildTurns(prior, user).map(function(t){ return {role: t.role === 'user' ? 'user' : 'assistant', content: t.text}; });
-  const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: sys}].concat(turns)}, {headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
+  const _t0 = Date.now();
+  const r = await MYHTTP.post('https://api.groq.com/openai/v1/chat/completions', {model: GROQ_MODEL, messages: [{role:'system', content: sys}].concat(turns)}, {timeout: 20000, headers:{Authorization:'Bearer ' + GROQ_API_KEY, 'Content-Type':'application/json'}});
+  console.log('TIMING groq ' + (Date.now() - _t0) + ' ms');
   const out = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
   return out ? out.trim() : null;
 }
@@ -451,8 +453,15 @@ function geminiErr(e){
   const d = e && e.response && e.response.data;
   return (d && d.error && d.error.message) ? String(d.error.message).slice(0, 200) : String((e && e.message) || e);
 }
+// v7.1: Gemini gets a time limit. If it is slow, the bot moves on to Groq instead of making the guest wait.
+const GEMINI_TIMEOUT_MS = parseInt(process.env.GEMINI_TIMEOUT_MS || '8000', 10);
 async function geminiGenerate(model, body){
-  return MYHTTP.post('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', body, {headers:{'x-goog-api-key': GEMINI_API_KEY, 'Content-Type':'application/json'}});
+  const t0 = Date.now();
+  try{
+    const r = await MYHTTP.post('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', body, {timeout: GEMINI_TIMEOUT_MS, headers:{'x-goog-api-key': GEMINI_API_KEY, 'Content-Type':'application/json'}});
+    console.log('TIMING gemini ' + model + ' ' + (Date.now() - t0) + ' ms');
+    return r;
+  }catch(e){ console.log('TIMING gemini ' + model + ' FAILED after ' + (Date.now() - t0) + ' ms'); throw e; }
 }
 async function geminiTranscribe(audioBuffer, hint){
   let prompt = 'Transcribe this WhatsApp voice message exactly as spoken. Write the words in the language and script the speaker used: Malayalam in Malayalam script, English in English, Hindi in Devanagari. If the speaker mixes languages, keep the mix. Do not translate and do not add comments. Output only the transcript.';
