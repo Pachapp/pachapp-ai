@@ -359,7 +359,10 @@ async function transcribeVoice(mediaId){
 // Step 1: transcribe normally. Step 2: if the result came out in Tamil / Telugu / Kannada script,
 // transcribe the same voice note again, telling Whisper the language is Malayalam (ml).
 const HAS_MALAYALAM = /[\u0D00-\u0D7F]/;
-const HAS_NEIGHBOUR_SCRIPT = /[\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF]/;
+// Scripts that mean "the voice note was heard wrongly" at a Kerala resort: Bengali, Punjabi, Gujarati, Odia, Tamil, Telugu, Kannada.
+// (Hindi / Devanagari is not on this list: real Hindi-speaking guests are left alone.)
+const HAS_NEIGHBOUR_SCRIPT = /[\u0980-\u09FF\u0A00-\u0CFF]/;
+const UNCLEAR_VOICE_TEXT = 'ക്ഷമിക്കണം, ശബ്ദം വ്യക്തമായി കേൾക്കാൻ കഴിഞ്ഞില്ല. ദയവായി ഒന്നുകൂടി പറയുകയോ ടൈപ്പ് ചെയ്യുകയോ ചെയ്യാമോ?\n\nSorry, I could not hear that clearly. Please say it again, or type your message.';
 async function whisperTranscribe(audioBuffer, forceLang){
   const form = new FormData();
   form.append('file', new Blob([audioBuffer], {type:'audio/ogg'}), 'voice.ogg');
@@ -515,6 +518,7 @@ app.post('/webhook', async (req,res)=>{
         text = tr.text || '';
         if(!text){ await sendText(from, 'Voice message received - please type your dates, e.g. Dec 9'); return res.sendStatus(200); }
         console.log('VOICE TRANSCRIBED ' + from + ' [' + tr.how + '] : ' + text);
+        if(HAS_NEIGHBOUR_SCRIPT.test(text)){ console.log('VOICE UNCLEAR - asked the guest to repeat'); await sendText(from, UNCLEAR_VOICE_TEXT); return res.sendStatus(200); }
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
     } else { return res.sendStatus(200); }
     const _detected = detectGuestLang(text);
