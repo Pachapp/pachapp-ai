@@ -405,6 +405,7 @@ const HAS_NEIGHBOUR_SCRIPT = /[\u0980-\u09FF\u0A00-\u0CFF]/;
 const WHISPER_SUSPECT = /[\u0600-\u06FF\u0980-\u09FF\u0A00-\u0CFF]/;
 const UNCLEAR_VOICE_TEXT = 'ക്ഷമിക്കണം, ശബ്ദം വ്യക്തമായി കേൾക്കാൻ കഴിഞ്ഞില്ല. ദയവായി ഒന്നുകൂടി പറയുകയോ ടൈപ്പ് ചെയ്യുകയോ ചെയ്യാമോ?\n\nSorry, I could not hear that clearly. Please say it again, or type your message.';
 
+const VOICE_ONLY_ML_EN_TEXT = 'ക്ഷമിക്കണം, വോയിസ് സന്ദേശങ്ങൾക്ക് മലയാളത്തിലും ഇംഗ്ലീഷിലും മാത്രമേ മറുപടി നൽകാൻ കഴിയൂ. നിങ്ങളുടെ ഭാഷയിൽ ടൈപ്പ് ചെയ്താൽ ആ ഭാഷയിൽ തന്നെ മറുപടി നൽകാം.\n\nSorry, I can answer voice messages only in Malayalam and English. Please type your message in your own language and I will reply in the same language.';
 async function whisperTranscribe(audioBuffer, forceLang){
   const form = new FormData();
   form.append('file', new Blob([audioBuffer], {type:'audio/ogg'}), 'voice.ogg');
@@ -634,6 +635,7 @@ app.post('/webhook', async (req,res)=>{
     const mem = getMem(from);
     mem._t0 = Date.now();
     let text = '';
+    let _voiceDet = null;
         if(msg.type === 'text'){ text = msg.text.body || '';
     } else if(msg.type === 'audio'){
       try{
@@ -646,9 +648,15 @@ app.post('/webhook', async (req,res)=>{
         if(!text){ await sendText(from, 'Voice message received - please type your dates, e.g. Dec 9'); return res.sendStatus(200); }
         console.log('VOICE TRANSCRIBED ' + from + ' [' + tr.how + '] : ' + text);
         if(tr.uncertain){ console.log('VOICE UNCLEAR - asked the guest to repeat'); await sendText(from, UNCLEAR_VOICE_TEXT); return res.sendStatus(200); }
+        // v8.5: voice notes are answered only in Malayalam and English. Any other spoken language: ask the guest to type (typed text still works in every language).
+        _voiceDet = await detectGuest(text);
+        if(_voiceDet && _voiceDet.lang === 'other'){
+          console.log('VOICE LANGUAGE NOT SUPPORTED (' + (_voiceDet.name || 'other') + ') - asked the guest to type | heard: ' + text.slice(0, 100));
+          await sendText(from, VOICE_ONLY_ML_EN_TEXT); return res.sendStatus(200);
+        }
       }catch(e){ console.log('VOICE ERROR ' + e.message); await sendText(from, 'Sorry, I could not hear your voice. Please type your message.'); return res.sendStatus(200); }
     } else { return res.sendStatus(200); }
-    const _det = await detectGuest(text);
+    const _det = _voiceDet || await detectGuest(text);
     if(_det){ mem.lang = _det.lang; mem.langName = _det.name || ''; mem.langRe = _det.re || null; }
     mem.isMalayalam = (mem.lang === 'ml');
     // Another language (Tamil, Hindi, Spanish ...): understand it in English, answer in the guest's language (see the send step).
