@@ -53,19 +53,21 @@ const CHECKIN = '2 PM';
 const CHECKOUT = '12 PM';
 const MAX_GUESTS = 'Max 20 guests for Full Villa';
 const ROOMS_INFO = '4 rooms, all King size beds, each room has attached bathroom, total 7 bathrooms. Bed linen, towels, toiletries provided. Extra mattress / extra person charge applies.';
-const FACILITIES = 'Wi-Fi, CCTV, TV, Hot water, Filtered water, Free and Paid Breakfast / Dinner, Pet friendly (Rs 1000 pet charge), Free parking for 6 cars, Private Kitchen with stove, fridge, utensils, kettle (kettle in kitchen, not in room), Inverter for power backup, First aid kit, Fire extinguisher, Caretaker on call 24 hours, Housekeeping / Cleaning if asked';
-const ACTIVITIES = 'Library (books inside villa), Art Gallery (Photography inside villa), Meeting hall inside villa for 20-40 people, Swimming pool, Pool Jacuzzi in pool';
+const FACILITIES = 'Wi-Fi, CCTV, TV, Hot water, Filtered water, Free and Paid Breakfast / Dinner, Pet friendly (Rs 1000 pet charge), Free parking for 6 cars, Private Kitchen with stove, fridge, utensils, kettle (kettle in kitchen, not in room), Inverter for power backup, First aid kit, Fire extinguisher, Caretaker on call 24 hours, Housekeeping / Cleaning if asked, Dolby Atmos music system in the hall (only when the host is at the villa), Karaoke system with 1 microphone (free)';
+const ACTIVITIES = 'Library (books inside villa), Small Art Gallery inside the villa (photography), Meeting hall inside villa for 20-40 people, Swimming pool, Pool Jacuzzi in pool';
 const GAMES = 'Chess, Ludo, Snake and ladder, Carrom board, Badminton, Jumping rope';
 const FOOD_INFO = 'Breakfast Free for Full Villa only. Dinner Paid Rs 250. Tea / Coffee Free and Paid options. Kettle in kitchen, not in room.';
-const POOL_INFO = 'Pool Private, Depth 120 cm, Kids allowed with adult, Pool towels not provided, Pool Jacuzzi in pool, Working Yes. Pool: 7 AM to 10 PM. Please always enquire with the staff in charge.';
+const POOL_INFO = 'The pool is a land art. Pool Private, Depth 120 cm, Kids allowed with adult, Pool towels not provided, Pool Jacuzzi in pool, Working Yes. Pool: 7 AM to 10 PM. Please always enquire with the staff in charge.';
 const PAID_BARBECUE = 'Barbecue - Free for self use, Rs 250 for staff assistance, Rs 750 per 1 Kg of Chicken Barbecue serving.';
 const PAID_CAMPFIRE = 'Campfire - Rs 500.';
+const MUSIC_SYSTEM = 'Dolby Atmos music system in the hall (available only when the host, Uday Hue, is at the villa). Karaoke system with 1 microphone, free for guests. Music time: 7 PM to 11 PM.';
+const SPECIAL_TEXT = 'What makes Pachapp special? Our host, Uday Hue, is a music composer. When he is at the villa, he plays his own music for you, the albums Gajaayana and Synesthesia, and a new drum composition, Blossom on the Clouds, and talks with you about them. He loves making new friends and chatting about everything under the sun, and above and beyond it.\n\n_Sleep in an art gallery. Swim in a land art._';
 const MUSIC_RENT = 'Music instruments on Rent - Keyboard (Thomman 88 keys): Rs 2000, Roland rhythm pad: Rs 1000, Guitar (Washburn electric): Rs 1000, Tabla: Rs 1000.';
 const TIMINGS = 'Starting time - Pool: 7 AM, Campfire: 7 PM, Music: 7 PM. Closing time - Pool: 10 PM, Music: 11 PM, Campfire: 11 PM, Grill: 11 PM. Swimming pool - please always enquire with the staff in charge.';
 const RULES = 'Smoking allowed, but drinks and smokes not allowed in music rooms. Alcohol allowed. Party / DJ allowed, Music till 11 PM. Early check-in / Late check-out charge applies.';
 const PIN_POINTS = '20% Advance mandatory. Advance is not refundable. Balance payments at check-in time. Please show your valid ID at arrival. Diseased are not allowed in the pool. No Outdoor Activities in bad weather.';
 const NEARBY = 'All nearby within 2 km. Tea plantation view Yes, Mountain view Yes.';
-const AMENITIES_SUMMARY = 'Pachapp Pool Villa - Wayanad\n\nArrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n\n' + MAX_GUESTS + '\n' + ROOMS_INFO + '\n\nFacilities: ' + FACILITIES + '\n\nActivities: ' + ACTIVITIES + '\n\nGames: ' + GAMES + '\n\nFood: ' + FOOD_INFO + '\n\nPool: ' + POOL_INFO + '\n\nPaid Activities: ' + PAID_BARBECUE + ' ' + PAID_CAMPFIRE + '\n\n' + MUSIC_RENT + '\n\nTimings: ' + TIMINGS + '\n\nRules: ' + RULES + '\n\nNearby: ' + NEARBY + '\n\nImportant: ' + PIN_POINTS;
+const AMENITIES_SUMMARY = 'Pachapp Pool Villa - Wayanad\n\nArrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n\n' + MAX_GUESTS + '\n' + ROOMS_INFO + '\n\nFacilities: ' + FACILITIES + '\n\nActivities: ' + ACTIVITIES + '\n\nGames: ' + GAMES + '\n\nFood: ' + FOOD_INFO + '\n\nPool: ' + POOL_INFO + '\n\nPaid Activities: ' + PAID_BARBECUE + ' ' + PAID_CAMPFIRE + '\n\n' + MUSIC_SYSTEM + ' ' + MUSIC_RENT + '\n\nTimings: ' + TIMINGS + '\n\nRules: ' + RULES + '\n\nNearby: ' + NEARBY + '\n\nImportant: ' + PIN_POINTS;
 
 // STEP 1 DONE - Next: Memory + Dates
 // ===== MEMORY - Guest dates remembered in same chat =====
@@ -590,7 +592,7 @@ if(has(t, 'game')) return GAMES;
   if(has(t, 'barbecue') || has(t, 'bbq') || has(t, 'barbeque')) return PAID_BARBECUE;
   if(has(t, 'campfire') || has(t, 'camp fire')) return PAID_CAMPFIRE;
   
-if(has(t, 'music') || has(t, 'guitar') || has(t, 'keyboard')) return MUSIC_RENT;
+if(has(t, 'music') || has(t, 'guitar') || has(t, 'keyboard') || has(t, 'karaoke') || has(t, 'dolby') || has(t, 'atmos')) return MUSIC_SYSTEM + ' ' + MUSIC_RENT;
      
   if(has(t, 'timing') || has(t, 'time') || has(t, 'check-in') || has(t, 'checkin') || has(t, 'checkout') || has(t, 'check-out')) return 'Arrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n' + TIMINGS;
   if(has(t, 'rule')) return RULES;
@@ -668,6 +670,13 @@ app.post('/webhook', async (req,res)=>{
     rememberTurn(mem, 'user', text);
         const lower = text.toLowerCase();
     
+        // ===== WHAT IS SPECIAL ABOUT PACHAPP (v8.6) =====
+    const _isSpecialQ = /(what('?s| is| makes)?\s+(so\s+)?special(?!\s+(offer|discount|rate|price|package|deal|food|diet|request|occasion))|what makes|speciali?ty|unique|\busp\b|different from|stand out|better than (other|any)|why (pachapp|choose|should i|should we|stay)|prathyeka|\u0D2A\u0D4D\u0D30\u0D24\u0D4D\u0D2F\u0D47\u0D15\u0D24|\u0D35\u0D4D\u0D2F\u0D24\u0D4D\u0D2F\u0D38\u0D4D\u0D24|\u0D0E\u0D28\u0D4D\u0D24\u0D3E?\u0D23?\u0D4D?\s*\u0D35\u0D4D\u0D2F\u0D24\u0D4D\u0D2F\u0D3E\u0D38\u0D02|\u0D2E\u0D31\u0D4D\u0D31\u0D4D?\s*\u0D31\u0D3F\u0D38\u0D4B\u0D7C\u0D1F\u0D4D)/i.test(lower);
+    if(_isSpecialQ){
+      await sendText(from, SPECIAL_TEXT);
+      return res.sendStatus(200);
+    }
+
         // ===== TOURIST PLACES - ALL QUESTIONS -> ONE ANSWER =====
     const _isTouristQ = has(lower, 'tourist') || has(lower, 'sightseeing') || has(lower, 'places to visit') || has(lower, 'places to see') || has(lower, 'tourist spots') || has(lower, 'attraction') || has(lower, 'best place') || has(lower, 'waterfall') || has(lower, 'tea plantation') || has(lower, 'view point') || has(lower, 'viewpoint') || has(lower, 'day trip') || (has(lower, 'nearby') && (has(lower, 'place') || has(lower, 'visit') || has(lower, 'see') || has(lower, 'do') || has(lower, 'go'))) || (has(lower, 'near by') && has(lower, 'place'));
     if(_isTouristQ){
@@ -685,11 +694,11 @@ app.post('/webhook', async (req,res)=>{
     if(has(lower, 'wifi') || has(lower, 'wi-fi')){ await sendText(from, 'Yes, Wi-Fi is available, free for all guests.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(has(lower, 'parking')){ await sendText(from, 'Yes, free parking for 6 cars.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(has(lower, 'pet')){ await sendText(from, 'Yes, pet friendly, Rs 1000 pet charge.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(has(lower, 'pool')){ await sendText(from, 'Yes, private pool available. Pool timings 7 AM to 10 PM.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(has(lower, 'pool')){ await sendText(from, 'Yes, private pool available - the pool is a land art. Pool timings 7 AM to 10 PM.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(has(lower, 'kitchen')){ await sendText(from, 'Yes, private kitchen with stove, fridge, utensils, kettle.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(has(lower, 'breakfast') || has(lower, 'dinner') || has(lower, 'food')){ await sendText(from, 'Yes, free and paid Breakfast / Dinner available. Please inform in advance.\n\nWhat dates are you planning?'); return res.sendStatus(200); }    
            if(has(lower, 'album') || has(lower, 'which album') || has(lower, 'which music') || has(lower, 'youtube')){ await sendText(from, 'Host Uday Hue is a music composer. If he is there, he will play his own music album as live music.\n\nListen here: https://www.youtube.com/watch?v=7hxF0l5uJZM&list=RD7hxF0l5uJZM&start_radio=1\n\nWhat dates are you planning?'); return res.sendStatus(200); }
-    if(has(lower, 'music') || has(lower, 'live music') || has(lower, 'dj') || has(lower, 'keyboard') || has(lower, 'guitar') || has(lower, 'instrument')){ await sendText(from, 'Yes, live music till 11 PM. Host Uday Hue is a music composer - if he is there, he will play his own music album as live music. Music instruments on Rent - Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000. Music time: 7 PM to 11 PM. Ask which album for YouTube link.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+    if(has(lower, 'music') || has(lower, 'live music') || has(lower, 'dj') || has(lower, 'keyboard') || has(lower, 'guitar') || has(lower, 'instrument') || has(lower, 'karaoke') || has(lower, 'dolby') || has(lower, 'atmos')){ await sendText(from, 'Yes, live music till 11 PM. Host Uday Hue is a music composer - if he is there, he will play his own music album as live music. Dolby Atmos music system in the hall (only when the host is there) and a free Karaoke system with 1 microphone. Music instruments on Rent - Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000. Music time: 7 PM to 11 PM. Ask which album for YouTube link.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(has(lower, 'host') || has(lower, 'owner') || has(lower, 'who is') || has(lower, 'whose villa')){ await sendText(from, 'Our hosts are Uday Hue, Reshma Uday, and Sarwaswa Uday. Host Uday Hue is a music composer.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
 
     // Photos
@@ -927,7 +936,8 @@ const _oldSendText = sendText;
 sendText = async function(to, msg){
   const _lowMsg = msg.toLowerCase();
   // Tourist - Kalpetta / 2 km without link -> link only
-  if( (_lowMsg.includes('kalpetta') || _lowMsg.includes('2 km') || _lowMsg.includes('2 kilometer') || _lowMsg.includes('tourist place')) && !_lowMsg.includes('here-around') ){
+  // v8.6: the full facilities list also contains "2 km" - it must be sent as it is, not replaced by the tourist link.
+  if( !msg.startsWith('Pachapp Pool Villa - Wayanad') && (_lowMsg.includes('kalpetta') || _lowMsg.includes('2 km') || _lowMsg.includes('2 kilometer') || _lowMsg.includes('tourist place')) && !_lowMsg.includes('here-around') ){
     msg = 'For tourist places nearby, please check here:\nhttps://pachapp.green/here-around/';
     return _oldSendText(to, msg);
   }
