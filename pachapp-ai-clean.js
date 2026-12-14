@@ -377,7 +377,16 @@ async function grokReply(userText, mem){
 // ===== SEND =====
 async function sendText(to, body){
   if(!PHONE_NUMBER_ID || !WHATSAPP_TOKEN) console.log('MISSING ENV PHONE_NUMBER_ID or WHATSAPP_TOKEN');
-  await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'text', text:{body:body}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
+  // v8.4: say clearly in the Logs whether WhatsApp accepted the message, and why not if it did not.
+  try{
+    const r = await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'text', text:{body:body}}, {timeout: 15000, headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
+    const id = r && r.data && r.data.messages && r.data.messages[0] && r.data.messages[0].id;
+    console.log('WHATSAPP ACCEPTED the reply' + (id ? ' (' + String(id).slice(-8) + ')' : ''));
+  }catch(e){
+    const d = e && e.response && e.response.data && e.response.data.error;
+    console.log('WHATSAPP SEND FAILED: ' + (d ? 'code ' + d.code + ' | ' + String(d.message || '').slice(0, 250) : (e && e.message)));
+    throw e;
+  }
 }
 async function sendImage(to, link, caption){
   await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{link:link, caption:caption||''}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
@@ -609,6 +618,14 @@ app.post('/webhook', async (req,res)=>{
     const changes = entry && entry.changes && entry.changes[0];
     const value = changes && changes.value;
     const msg = value && value.messages && value.messages[0];
+    // v8.4: WhatsApp reports later whether a reply was really delivered. Show failures in the Logs.
+    const _st = value && value.statuses && value.statuses[0];
+    if(_st){
+      const _er = _st.errors && _st.errors[0];
+      if(_er) console.log('WHATSAPP DELIVERY FAILED: code ' + _er.code + ' | ' + String(_er.title || '') + ' | ' + String(_er.message || (_er.error_data && _er.error_data.details) || '').slice(0, 250));
+      else console.log('WHATSAPP STATUS: ' + _st.status);
+      return res.sendStatus(200);
+    }
     if(!msg) return res.sendStatus(200);
     if(seenBefore(msg.id)){ console.log('DUPLICATE MESSAGE IGNORED ' + msg.id.slice(-8)); return res.sendStatus(200); }
     res.sendStatus(200); res = {sendStatus: function(){}};
@@ -839,6 +856,7 @@ app.post('/webhook', async (req,res)=>{
     return res.sendStatus(200);
   }catch(e){
     console.log('WEBHOOK ERROR ' + e.message);
+    try{ const _d = e && e.response && e.response.data && e.response.data.error; if(_d) console.log('META/API SAYS: code ' + _d.code + ' | ' + String(_d.message || '').slice(0, 220)); }catch(_x){}
     if(_guest){ sendAlert(_guest, 'Hearty had an error', ''); try{ await sendText(_guest, TROUBLE_TEXT); }catch(_e){ console.log('TROUBLE MESSAGE FAILED ' + _e.message); } }
     return res.sendStatus(200);
   }
