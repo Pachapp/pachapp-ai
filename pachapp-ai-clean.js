@@ -2,7 +2,8 @@ const path = require('path');
 const crypto = require('crypto');
 const MYEXPRESS = require('express');
 const MYHTTP = require('axios');
-const VERSION = 'v9.1';
+const nodemailer = require('nodemailer');
+const VERSION = 'v9.2';
 const app = MYEXPRESS();
 const PORT = process.env.PORT || 10000;
 app.use(MYEXPRESS.json());
@@ -144,6 +145,26 @@ async function notify(to, body, template, lang, params){
 }
 async function alertPeople(phones, message){
   for(const p of new Set(phones.filter(Boolean))) await notify(p, 'Hearty alert: ' + message, ALERT_TEMPLATE, ALERT_TEMPLATE_LANG, [message]);
+}
+// ----- Alerts to the owner by email (v9.2) -----
+// Hearty sends the mail from the owner's own Gmail to the same Gmail. Two settings in Render:
+//   OWNER_EMAIL = the Gmail address, GMAIL_APP_PASSWORD = an "app password" made in the Google account (not the normal password).
+// If OWNER_PHONE is also set, the WhatsApp alert is sent as well.
+const OWNER_EMAIL = String(process.env.OWNER_EMAIL || '').trim();
+const GMAIL_APP_PASSWORD = String(process.env.GMAIL_APP_PASSWORD || '').replace(/\s/g, '');
+const mailer = OWNER_EMAIL && GMAIL_APP_PASSWORD ? nodemailer.createTransport({host:'smtp.gmail.com', port:465, secure:true, auth:{user: OWNER_EMAIL, pass: GMAIL_APP_PASSWORD}, connectionTimeout:15000, greetingTimeout:15000, socketTimeout:20000}) : null;
+const MAIL_RETRY_MS = [0, 30000, 5*60000];
+async function emailOwner(subject, text){
+  if(!mailer) return false;
+  for(const wait of MAIL_RETRY_MS){
+    if(wait) await new Promise(function(r){ setTimeout(r, wait); });
+    try{ await mailer.sendMail({from: {name:'Hearty', address: OWNER_EMAIL}, to: OWNER_EMAIL, subject: oneLine(subject, 150), text: text}); console.log('EMAIL ALERT SENT'); return true; }
+    catch(e){ console.log('EMAIL ALERT FAILED: ' + String((e && e.message) || e).slice(0, 200)); }
+  }
+  return false;
+}
+async function alertOwner(subject, message, extra){
+  await Promise.all([emailOwner(subject, message.split(' | ').join('\n') + (extra ? '\n\n' + extra : '')), alertPeople([OWNER_PHONE], message)]);
 }
 // Alert to the caretaker: a guest asks for a person, has a payment / QR problem, asks for pickup, or Hearty fails.
 const _alertLast = {};
@@ -549,7 +570,7 @@ async function weatherReply(dates){
 let groqReady = false;
 if (GROQ_API_KEY || GEMINI_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
-console.log('ALERTS: caretaker ' + (ALERT_PHONE ? 'yes' : 'no') + ', owner ' + (OWNER_PHONE ? 'yes' : 'NOT SET') + ' | alert template: ' + (ALERT_TEMPLATE || 'NOT SET') + ' | guest template: ' + (GUEST_TEMPLATE || 'NOT SET') + ' | Airbnb calendar: ' + (AIRBNB_ICAL_URLS.length ? AIRBNB_ICAL_URLS.length + ' links' : 'NOT SET') + ' | owner page: ' + (String(process.env.OWNER_PASSWORD || '').length >= 8 ? 'on' : 'off'));
+console.log('ALERTS: caretaker ' + (ALERT_PHONE ? 'yes' : 'no') + ', owner WhatsApp ' + (OWNER_PHONE ? 'yes' : 'no') + ', owner email ' + (mailer ? 'yes' : 'NOT SET') + ' | alert template: ' + (ALERT_TEMPLATE || 'NOT SET') + ' | guest template: ' + (GUEST_TEMPLATE || 'NOT SET') + ' | Airbnb calendar: ' + (AIRBNB_ICAL_URLS.length ? AIRBNB_ICAL_URLS.length + ' links' : 'NOT SET') + ' | owner page: ' + (String(process.env.OWNER_PASSWORD || '').length >= 8 ? 'on' : 'off'));
 console.log('VOICE ENGINE: ' + (STT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_STT_MODEL + '), Groq as backup' : 'groq whisper') + ' | REPLY ENGINE: ' + (CHAT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_MODEL + '), Groq as backup' : 'groq (' + GROQ_MODEL + ')'));
 const OTHER_SCRIPT = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
 async function grokReply(userText, mem){
@@ -1179,7 +1200,10 @@ app.post('/api/bookings', async (req,res)=>{
     const out = await oneAtATime(function(){ return saveBooking({checkin: b.checkin || b.date || b.Checkin, checkout: b.checkout || b.Checkout, name: b.name || b.guestName, phone: b.phone, utr: b.utr, guests: guests, total: b.total, advance: b.advance, breakfast: b.breakfast, notes: b.notes, source: b.source || 'Form'}, 'Pending - Waiting for Verification'); });
     if(!out.ok) return res.json(out);
     res.json({ok:true, id: out.d.id});
-    alertPeople([OWNER_PHONE, ALERT_PHONE], 'New booking request, payment not checked yet | ' + bookingLine(out.d)).catch(function(e){ console.log('BOOKING ALERT ERROR ' + apiErr(e)); });
+    const line = 'New booking request, payment not checked yet | ' + bookingLine(out.d);
+    const wa = normalPhone(out.d.phone);
+    const todo = 'What to do:\n1. Check the payment in your bank.\n2. Close these dates in Airbnb.\n3. Message the guest' + (wa ? ': https://wa.me/' + wa : '.') + '\n4. In Airtable, change Status to Confirmed.';
+    Promise.all([alertOwner('New booking: ' + out.d.name + ', ' + fmt(out.d.cin) + ' to ' + fmt(out.d.cout), line, todo), alertPeople([ALERT_PHONE], line)]).catch(function(e){ console.log('BOOKING ALERT ERROR ' + apiErr(e)); });
     confirmToGuest(out.d).catch(function(e){ console.log('GUEST CONFIRMATION ERROR ' + apiErr(e)); });
   }catch(e){ console.log('AIRTABLE BOOKING ERROR ' + apiErr(e)); if(!res.headersSent) return res.json({ok:false, error:'The booking could not be saved. Please try again in a few minutes.'}); }
 });
@@ -1214,7 +1238,7 @@ app.post('/api/owner/list', ownerOnly, async (req,res)=>{
     const bookings = records.filter(function(r){ return !r.airbnb || !own.has(+parseDay(r.fields.Checkin) + '|' + +parseDay(r.fields.Checkout)); }).map(function(r){ return {r: r, b: bookingDates(r.fields || {})}; })
       .filter(function(x){ return x.b && x.b.eOut >= today; }).sort(function(a, b){ return a.b.eIn - b.b.eIn; })
       .map(function(x){ const f = x.r.fields; return {id: x.r.id, name: String(f.Name || 'No name'), phone: String(f.Phone || ''), from: fmt(x.b.eIn), to: fmt(x.b.eOut), nights: Math.round((x.b.eOut - x.b.eIn) / 86400000), guests: String(f.Guests || ''), notes: String(f.Notes || ''), total: money(f.Total), advance: money(f.Advance), utr: String(f.UTR || ''), status: String(f.Status || ''), unchecked: waiting.has(x.r.id)}; });
-    return res.json({ok:true, bookings: bookings, problems: badRows(records).concat(airbnbClashes(records)), airbnbError: _airbnb.error ? 'Airbnb calendar did not answer. Hearty is using ' + (_airbnb.okAt ? 'an older copy.' : 'Airtable only.') : '', missingColumns: Array.from(missingColumns), ownerPhoneSet: !!OWNER_PHONE});
+    return res.json({ok:true, bookings: bookings, problems: badRows(records).concat(airbnbClashes(records)), airbnbError: _airbnb.error ? 'Airbnb calendar did not answer. Hearty is using ' + (_airbnb.okAt ? 'an older copy.' : 'Airtable only.') : '', missingColumns: Array.from(missingColumns), ownerAlerts: !!(OWNER_PHONE || mailer)});
   }catch(e){ console.log('OWNER LIST ERROR ' + apiErr(e)); return res.json({ok:false, error:'Airtable did not answer. Please try again.'}); }
 });
 app.post('/api/owner/add', ownerOnly, async (req,res)=>{
@@ -1253,11 +1277,11 @@ async function ownerCheck(now){
       bad.forEach(function(x){ _warned.add(x.id + '|' + x.problem); });
       const list = bad.slice(0, 5).map(function(x){ return x.name + ': ' + x.problem; }).join(' | ');
       console.log('BAD BOOKING ROWS: ' + list);
-      await alertPeople([OWNER_PHONE], 'Please check these bookings in Airtable | ' + list);
+      await alertOwner('Please check a booking date', 'Please check these bookings in Airtable | ' + list);
     }
     if(_airbnb.error && Date.now() - Math.max(_airbnb.okAt, _airbnbWarnedAt, _startedAt) > 6*3600*1000){
       _airbnbWarnedAt = Date.now();
-      await alertPeople([OWNER_PHONE], 'The Airbnb calendar has not answered for some hours. Please check Airbnb for new bookings before you confirm a date.');
+      await alertOwner('Airbnb calendar is not answering', 'The Airbnb calendar has not answered for some hours. Please check Airbnb for new bookings before you confirm a date.');
     }
     const hour = parseInt(new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Kolkata', hour:'2-digit', hour12:false}).format(now || new Date()), 10);
     const day = toISO(todayLocal());
@@ -1267,7 +1291,7 @@ async function ownerCheck(now){
       if(wait.length){
         const list = wait.slice(0, 8).map(function(r){ return oneLine(r.fields.Name || 'Guest', 40) + ', ' + fmt(bookingDates(r.fields).eIn) + ', UTR ' + oneLine(r.fields.UTR, 40); }).join(' | ');
         console.log('PAYMENTS NOT CHECKED: ' + wait.length);
-        await alertPeople([OWNER_PHONE], wait.length + (wait.length === 1 ? ' payment is' : ' payments are') + ' not checked yet | ' + list);
+        await alertOwner('Payments to check: ' + wait.length, wait.length + (wait.length === 1 ? ' payment is' : ' payments are') + ' not checked yet | ' + list);
       }
     }
   }catch(e){ console.log('OWNER CHECK ERROR ' + apiErr(e)); }
@@ -1300,6 +1324,7 @@ sendText = async function(to, msg){
 // ===== START =====
 if(require.main === module){
   app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - ' + VERSION + ' - Guest DM Only'); });
+  if(mailer) mailer.verify().then(function(){ console.log('EMAIL ALERTS READY'); }, function(e){ console.log('EMAIL ALERTS NOT WORKING: ' + String((e && e.message) || e).slice(0, 200)); });
   setTimeout(ownerCheck, 60000);
   setInterval(ownerCheck, 30*60000);
 }
