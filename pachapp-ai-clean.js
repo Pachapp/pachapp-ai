@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const MYEXPRESS = require('express');
 const MYHTTP = require('axios');
 const nodemailer = require('nodemailer');
-const VERSION = 'v9.3';
+const VERSION = 'v9.4';
 const app = MYEXPRESS();
 const PORT = process.env.PORT || 10000;
 app.use(MYEXPRESS.json());
@@ -1317,6 +1317,28 @@ async function saveExpense(fields){
   console.log('EXPENSE SAVED for ' + fields.Date);
 }
 
+// ----- Every night at 10:30 PM (India): send the caretaker the link of the expense form (v9.4) -----
+// Off until EXPENSE_KEY and EXPENSE_TEMPLATE (the approved Meta template) are both set in Render.
+const EXPENSE_TEMPLATE = String(process.env.EXPENSE_TEMPLATE || '').trim();
+const EXPENSE_TEMPLATE_LANG = process.env.EXPENSE_TEMPLATE_LANG || 'en';
+const EXPENSE_PAGE = 'https://pachapp-ai-1.onrender.com/expenses#';
+let _expenseSentDay = '';
+async function expenseReminder(now){
+  if(EXPENSE_KEY.length < 12 || !EXPENSE_TEMPLATE) return false;
+  const t = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).formatToParts(now || new Date()).reduce(function(a, x){ a[x.type] = x.value; return a; }, {});
+  const day = t.year + '-' + t.month + '-' + t.day;
+  // 10:30 to 10:59 PM, so a short restart of the server does not lose the message.
+  if(t.hour !== '22' || +t.minute < 30 || _expenseSentDay === day) return false;
+  _expenseSentDay = day;
+  const link = EXPENSE_PAGE + encodeURIComponent(EXPENSE_KEY);
+  const free = canSendText(ALERT_PHONE);
+  const way = await notify(ALERT_PHONE, 'Hello ' + CARETAKER_NAME + ', please fill in today\'s expenses for Pachapp Pool Villa here:\n' + link + '\n\nIf there were no expenses today, you can ignore this message.', EXPENSE_TEMPLATE, EXPENSE_TEMPLATE_LANG, [link]);
+  console.log('EXPENSE FORM MESSAGE ' + (way || 'FAILED'));
+  // Plain text outside the 24 hours does not arrive, so the owner is told.
+  if(way !== 'template' && !(way === 'text' && free)) await emailOwner('Expense form not sent to ' + CARETAKER_NAME, 'WhatsApp did not accept tonight\'s expense form message to ' + CARETAKER_NAME + '. Please send the form link by hand today.');
+  return way;
+}
+
 // ----- Every 30 minutes: warn the owner about wrong dates. Once a day after 9 AM (India): payments not checked yet. -----
 const _warned = new Set();
 let _lastReminder = '';
@@ -1380,5 +1402,6 @@ if(require.main === module){
   if(mailer) mailer.verify().then(function(){ console.log('EMAIL ALERTS READY'); }, function(e){ console.log('EMAIL ALERTS NOT WORKING: ' + String((e && e.message) || e).slice(0, 200)); });
   setTimeout(ownerCheck, 60000);
   setInterval(ownerCheck, 30*60000);
+  setInterval(function(){ expenseReminder().catch(function(e){ console.log('EXPENSE FORM MESSAGE ERROR ' + apiErr(e)); }); }, 60000);
 }
-module.exports = {app, parseDates, parseDay, toISO, bookingDates, badRows, uncheckedPayments, detectGuest, normalPhone, summariseWeather, isTimeQuestion, isWeatherQuestion, ownerCheck, todayLocal, addDays, _reset: function(){ _bookingsCache = {at: 0, records: null}; _airbnb.at = 0; }, parseIcal};
+module.exports = {app, parseDates, parseDay, toISO, bookingDates, badRows, uncheckedPayments, detectGuest, normalPhone, summariseWeather, isTimeQuestion, isWeatherQuestion, ownerCheck, expenseReminder, todayLocal, addDays, _reset: function(){ _bookingsCache = {at: 0, records: null}; _airbnb.at = 0; }, parseIcal};
