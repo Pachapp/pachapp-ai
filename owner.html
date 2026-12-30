@@ -64,7 +64,8 @@ async function load(){
   const j=await call('list');if(!j)return;
   $('login').hidden=true;$('page').hidden=false;$('listMsg').textContent=j.ok?'':j.error;if(!j.ok)return;
   const p=$('problems');p.replaceChildren();
-  if(j.problems.length){p.append(el('h2','Please correct in Airtable'));j.problems.forEach(x=>{const c=el('div','','card warn');c.append(el('div',x.name,'dates'),el('div',x.problem));p.append(c)});}
+  if(j.problems.length){p.append(el('h2','Please check in Airtable'));j.problems.forEach(x=>{const c=el('div','','card warn');c.append(el('div',x.name,'dates'),el('div',x.problem));p.append(c)});}
+  if(j.airbnbError)p.append(el('div',j.airbnbError,'card warn'));
   if(j.missingColumns.length){const c=el('div','','card warn');c.append(el('div','Add these columns in Airtable to save all details: '+j.missingColumns.join(', ')));p.append(c);}
   const u=$('unchecked');u.replaceChildren();const w=j.bookings.filter(b=>b.unchecked);
   if(w.length){u.append(el('h2','Check these payments'));w.forEach(b=>u.append(card(b,true)));}

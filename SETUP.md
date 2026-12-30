@@ -37,7 +37,16 @@ When Meta approves them, add in Render:
 
 If Meta shows the language as English (US), also add `ALERT_TEMPLATE_LANG` = en_US and `GUEST_TEMPLATE_LANG` = en_US.
 
-## 5. Optional
+## 5. Airbnb calendar (both ways)
+**Airbnb to Hearty.** In Airbnb, open the listing's calendar, choose to connect to another website, and copy Airbnb's calendar link. In Render add `AIRBNB_ICAL_URL` = that link. The link is private: do not put it in GitHub. For more than one listing, separate the links with a comma.
+
+**Hearty to Airbnb.** On the same Airbnb screen, import this link:
+https://pachapp-ai-1.onrender.com/pachapp-calendar.ics
+It works only after v9.0 is live. It holds only booked dates, no names or phone numbers.
+
+Hearty looks at Airbnb about every 15 minutes, and again when someone books. Airbnb looks at Hearty only every few hours, so a double booking is still possible in between. Bookings waiting for a payment check also close the dates on Airbnb. Set Status to `Cancelled` in Airtable to open them again.
+
+## 6. Optional
 `YOUTUBE_ALBUM_LINK` = another YouTube link for the music albums.
 `ALERT_PHONE` = another caretaker number (now Sreejith, 918943666911).
 

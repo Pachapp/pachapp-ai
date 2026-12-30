@@ -298,6 +298,7 @@ async function fetchAllBookings(fresh){
     offset = (res.data && res.data.offset) || null;
     pages++;
   }while(offset && pages < 50);
+  records = records.concat(await airbnbRows(fresh));
   _bookingsCache = {at: Date.now(), records: records};
   let _skipped = 0;
   for(const r of records){ if(bookingDates(r.fields || {}) === null) _skipped++; }
@@ -338,6 +339,7 @@ function bookingDates(f){
 function badRows(records){
   const today = todayLocal(); const out = [];
   records.forEach(function(r){
+    if(r.airbnb) return;
     const f = r.fields || {}; const b = bookingDates(f);
     if(b === false) return;
     const name = String(f.Name || f['Guest Name'] || 'no name').slice(0, 60);
@@ -361,6 +363,76 @@ function uncheckedPayments(records){
     return b && b.eOut >= today && f.UTR && /^pending/i.test(String(f.Status || '').trim());
   });
 }
+// ===== AIRBNB CALENDAR (v9) =====
+// In: AIRBNB_ICAL_URL in Render = the calendar export link from Airbnb (private; several links: separate with a comma).
+// Out: /pachapp-calendar.ics = the Airtable bookings for Airbnb to import. Only dates, no names or phone numbers.
+// Airbnb bookings are never sent back to Airbnb, so a cancelled booking frees itself on both sides.
+const AIRBNB_ICAL_URLS = String(process.env.AIRBNB_ICAL_URL || '').split(',').map(function(x){ return x.trim(); }).filter(Boolean);
+const _airbnb = {at: 0, rows: AIRBNB_ICAL_URLS.map(function(){ return []; }), okAt: 0, error: ''};
+function parseIcal(text, prefix){
+  const out = [];
+  if(!/BEGIN:VCALENDAR/.test(String(text))) throw new Error('the Airbnb link did not return a calendar');
+  String(text).replace(/\r?\n[ \t]/g, '').split('BEGIN:VEVENT').slice(1).forEach(function(ev, i){
+    const get = function(k){ const m = ev.match(new RegExp('^' + k + '(?:;[^:\\r\\n]*)?:(.*)$', 'm')); return m ? m[1].trim() : ''; };
+    const iso = function(v){ const m = v.match(/^(\d{4})(\d\d)(\d\d)(T(\d\d)(\d\d)(\d\d)Z)?/); return m ? m[1] + '-' + m[2] + '-' + m[3] + (m[4] ? 'T' + m[5] + ':' + m[6] + ':' + m[7] + 'Z' : '') : ''; };
+    const from = parseDay(iso(get('DTSTART'))), to = parseDay(iso(get('DTEND')));
+    if(!from || /CANCELLED/i.test(get('STATUS'))) return;
+    const blocked = /not available/i.test(get('SUMMARY'));
+    const end = to && to > from ? to : addDays(from, 1);
+    // Airbnb closes far-away dates by itself with one very long "Not available" entry. That is not a booking.
+    if(blocked && end - from > 60*86400000) return;
+    out.push({id: prefix + i, airbnb: blocked ? 'blocked' : 'reserved', fields: {Name: blocked ? 'Airbnb (dates closed)' : 'Airbnb booking', Checkin: toISO(from), Checkout: toISO(end), Status: 'From Airbnb'}});
+  });
+  return out;
+}
+// If Airbnb does not answer, the last copy is used and the owner is warned. Hearty keeps working.
+async function airbnbRows(fresh){
+  if(AIRBNB_ICAL_URLS.length && Date.now() - _airbnb.at > (fresh ? 60000 : 15*60000)){
+    _airbnb.at = Date.now();
+    const errors = [];
+    await Promise.all(AIRBNB_ICAL_URLS.map(async function(url, i){
+      try{
+        const r = await MYHTTP.get(url, {timeout: 8000, responseType: 'text'});
+        _airbnb.rows[i] = parseIcal(r.data, 'airbnb' + i + '-');
+      }catch(e){ errors.push(String((e && e.message) || e).slice(0, 120)); }
+    }));
+    _airbnb.error = errors.join(' | ');
+    if(errors.length) console.log('AIRBNB CALENDAR ERROR ' + _airbnb.error); else _airbnb.okAt = Date.now();
+  }
+  return [].concat.apply([], _airbnb.rows);
+}
+// The same guest stay in Airbnb and Airtable with different dates, or two different guests on one date.
+function airbnbClashes(records){
+  const today = todayLocal(); const out = [];
+  const own = records.filter(function(r){ return !r.airbnb; }).map(function(r){ return {r: r, b: bookingDates(r.fields || {})}; }).filter(function(x){ return x.b && x.b.eOut >= today; });
+  records.filter(function(r){ return r.airbnb === 'reserved'; }).forEach(function(a){
+    const b = bookingDates(a.fields);
+    own.forEach(function(x){
+      if(b.eIn < x.b.eOut && b.eOut > x.b.eIn && (+b.eIn !== +x.b.eIn || +b.eOut !== +x.b.eOut)) out.push({id: x.r.id + a.fields.Checkin, name: String(x.r.fields.Name || 'no name').slice(0, 60), problem: 'possible double booking: ' + fmt(x.b.eIn) + ' to ' + fmt(x.b.eOut) + ' here, but Airbnb has ' + fmt(b.eIn) + ' to ' + fmt(b.eOut)});
+    });
+  });
+  return out;
+}
+app.get('/pachapp-calendar.ics', async (req,res)=>{
+  try{
+    const today = todayLocal();
+    const d = function(x){ return toISO(x).replace(/-/g, ''); };
+    const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pachapp//Hearty//EN', 'CALSCALE:GREGORIAN'];
+    (await fetchAllBookings()).forEach(function(r){
+      const b = !r.airbnb && bookingDates(r.fields || {});
+      if(!b || b.eOut < today) return;
+      lines.push('BEGIN:VEVENT', 'UID:' + crypto.createHash('sha256').update(r.id).digest('hex').slice(0, 24) + '@pachapp.green', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + d(b.eIn), 'DTEND;VALUE=DATE:' + d(b.eOut), 'SUMMARY:Booked', 'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    res.header('Cache-Control', 'no-store');
+    return res.type('text/calendar').send(lines.join('\r\n') + '\r\n');
+  }catch(e){
+    // Never send an empty calendar on an error: Airbnb would open all the dates.
+    console.log('CALENDAR LINK ERROR ' + apiErr(e)); return res.sendStatus(503);
+  }
+});
+
 async function checkAvailability(checkin, checkout, fresh){
   const records = await fetchAllBookings(fresh);
   for(const r of records){
@@ -472,7 +544,7 @@ async function weatherReply(dates){
 let groqReady = false;
 if (GROQ_API_KEY || GEMINI_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
-console.log('ALERTS: caretaker ' + (ALERT_PHONE ? 'yes' : 'no') + ', owner ' + (OWNER_PHONE ? 'yes' : 'NOT SET') + ' | alert template: ' + (ALERT_TEMPLATE || 'NOT SET') + ' | guest template: ' + (GUEST_TEMPLATE || 'NOT SET') + ' | owner page: ' + (String(process.env.OWNER_PASSWORD || '').length >= 8 ? 'on' : 'off'));
+console.log('ALERTS: caretaker ' + (ALERT_PHONE ? 'yes' : 'no') + ', owner ' + (OWNER_PHONE ? 'yes' : 'NOT SET') + ' | alert template: ' + (ALERT_TEMPLATE || 'NOT SET') + ' | guest template: ' + (GUEST_TEMPLATE || 'NOT SET') + ' | Airbnb calendar: ' + (AIRBNB_ICAL_URLS.length ? 'on' : 'NOT SET') + ' | owner page: ' + (String(process.env.OWNER_PASSWORD || '').length >= 8 ? 'on' : 'off'));
 console.log('VOICE ENGINE: ' + (STT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_STT_MODEL + '), Groq as backup' : 'groq whisper') + ' | REPLY ENGINE: ' + (CHAT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_MODEL + '), Groq as backup' : 'groq (' + GROQ_MODEL + ')'));
 const OTHER_SCRIPT = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
 async function grokReply(userText, mem){
@@ -1132,10 +1204,12 @@ app.post('/api/owner/list', ownerOnly, async (req,res)=>{
     const records = await fetchAllBookings(true);
     const today = todayLocal();
     const waiting = new Set(uncheckedPayments(records).map(function(r){ return r.id; }));
-    const bookings = records.map(function(r){ return {r: r, b: bookingDates(r.fields || {})}; })
+    // Airbnb repeats dates it took from our own calendar link. Those are not listed twice.
+    const own = new Set(records.filter(function(r){ return !r.airbnb; }).map(function(r){ const b = bookingDates(r.fields || {}); return b ? +b.eIn + '|' + +b.eOut : ''; }));
+    const bookings = records.filter(function(r){ return !r.airbnb || !own.has(+parseDay(r.fields.Checkin) + '|' + +parseDay(r.fields.Checkout)); }).map(function(r){ return {r: r, b: bookingDates(r.fields || {})}; })
       .filter(function(x){ return x.b && x.b.eOut >= today; }).sort(function(a, b){ return a.b.eIn - b.b.eIn; })
       .map(function(x){ const f = x.r.fields; return {id: x.r.id, name: String(f.Name || 'No name'), phone: String(f.Phone || ''), from: fmt(x.b.eIn), to: fmt(x.b.eOut), nights: Math.round((x.b.eOut - x.b.eIn) / 86400000), guests: String(f.Guests || ''), notes: String(f.Notes || ''), total: money(f.Total), advance: money(f.Advance), utr: String(f.UTR || ''), status: String(f.Status || ''), unchecked: waiting.has(x.r.id)}; });
-    return res.json({ok:true, bookings: bookings, problems: badRows(records), missingColumns: Array.from(missingColumns), ownerPhoneSet: !!OWNER_PHONE});
+    return res.json({ok:true, bookings: bookings, problems: badRows(records).concat(airbnbClashes(records)), airbnbError: _airbnb.error ? 'Airbnb calendar did not answer. Hearty is using ' + (_airbnb.okAt ? 'an older copy.' : 'Airtable only.') : '', missingColumns: Array.from(missingColumns), ownerPhoneSet: !!OWNER_PHONE});
   }catch(e){ console.log('OWNER LIST ERROR ' + apiErr(e)); return res.json({ok:false, error:'Airtable did not answer. Please try again.'}); }
 });
 app.post('/api/owner/add', ownerOnly, async (req,res)=>{
@@ -1164,15 +1238,21 @@ app.post('/api/owner/paid', ownerOnly, async (req,res)=>{
 // ----- Every 30 minutes: warn the owner about wrong dates. Once a day after 9 AM (India): payments not checked yet. -----
 const _warned = new Set();
 let _lastReminder = '';
+let _airbnbWarnedAt = 0;
+const _startedAt = Date.now();
 async function ownerCheck(now){
   try{
     const records = await fetchAllBookings(true);
-    const bad = badRows(records).filter(function(x){ return !_warned.has(x.id + '|' + x.problem); });
+    const bad = badRows(records).concat(airbnbClashes(records)).filter(function(x){ return !_warned.has(x.id + '|' + x.problem); });
     if(bad.length){
       bad.forEach(function(x){ _warned.add(x.id + '|' + x.problem); });
       const list = bad.slice(0, 5).map(function(x){ return x.name + ': ' + x.problem; }).join(' | ');
       console.log('BAD BOOKING ROWS: ' + list);
-      await alertPeople([OWNER_PHONE], 'Please correct in Airtable | ' + list);
+      await alertPeople([OWNER_PHONE], 'Please check these bookings in Airtable | ' + list);
+    }
+    if(_airbnb.error && Date.now() - Math.max(_airbnb.okAt, _airbnbWarnedAt, _startedAt) > 6*3600*1000){
+      _airbnbWarnedAt = Date.now();
+      await alertPeople([OWNER_PHONE], 'The Airbnb calendar has not answered for some hours. Please check Airbnb for new bookings before you confirm a date.');
     }
     const hour = parseInt(new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Kolkata', hour:'2-digit', hour12:false}).format(now || new Date()), 10);
     const day = toISO(todayLocal());
@@ -1218,4 +1298,4 @@ if(require.main === module){
   setTimeout(ownerCheck, 60000);
   setInterval(ownerCheck, 30*60000);
 }
-module.exports = {app, parseDates, parseDay, toISO, bookingDates, badRows, uncheckedPayments, detectGuest, normalPhone, summariseWeather, isTimeQuestion, isWeatherQuestion, ownerCheck, todayLocal, addDays, _reset: function(){ _bookingsCache = {at: 0, records: null}; }};
+module.exports = {app, parseDates, parseDay, toISO, bookingDates, badRows, uncheckedPayments, detectGuest, normalPhone, summariseWeather, isTimeQuestion, isWeatherQuestion, ownerCheck, todayLocal, addDays, _reset: function(){ _bookingsCache = {at: 0, records: null}; _airbnb.at = 0; }, parseIcal};
