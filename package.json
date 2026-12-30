@@ -3,13 +3,13 @@
   "version": "1.0.0",
   "description": "Pachapp Pool Villa WhatsApp Bot",
   "main": "pachapp-ai-clean.js",
-"scripts": {
-  "start": "node pachapp-ai-clean.js",
-  "test": "node --test"
+  "scripts": {
+    "start": "node pachapp-ai-clean.js",
+    "test": "node --test"
   },
   "dependencies": {
     "axios": "^1.6.0",
-    "express": "^4.18.2"
+    "express": "^4.18.2",
+    "nodemailer": "^11.4.1"
   }
-
 }

@@ -1,11 +1,18 @@
-# Hearty v9.1: settings
+# Hearty v9.2: settings
 
 Hearty works without any of these. Each one switches on one more thing.
 Do them one at a time. Render settings are in: Render > pachapp-ai-1 > Environment.
 
-## 1. Owner phone (Render)
+## 1. Alerts to the owner by email (Render)
+1. The Google account needs 2-Step Verification switched on.
+2. Open https://myaccount.google.com/apppasswords , create an app password named `Hearty`, and copy the 16 letters.
+3. In Render add `OWNER_EMAIL` = the Gmail address, and `GMAIL_APP_PASSWORD` = the 16 letters. Never put them in GitHub or in a chat.
+
+The Render log then shows `EMAIL ALERTS READY`. To stop it at any time, delete the app password on the same Google page.
+
+### WhatsApp instead or as well
 `OWNER_PHONE` = the owner's WhatsApp number, digits only with country code, e.g. 9198XXXXXXXX.
-Switches on: new booking alerts, wrong date warnings and the 9 AM payment reminder for the owner.
+Switches on: new booking alerts, wrong date warnings and the 9 AM payment reminder on WhatsApp. Leave it out if email is enough.
 
 ## 2. Owner page (Render)
 `OWNER_PASSWORD` = a password of 8 or more characters. Do not share it in chat.
@@ -55,7 +62,7 @@ Hearty looks at Airbnb about every 15 minutes, and again when someone books. Air
 `ALERT_PHONE` = another caretaker number (now Sreejith, 918943666911).
 
 ## Which version is live?
-Open https://pachapp-ai-1.onrender.com/ . It should end with v9.1.
+Open https://pachapp-ai-1.onrender.com/ . It should end with v9.2.
 
 ## For developers
 `npm test` runs all checks without internet. The Dockerfile starts `pachapp-ai-clean.js`; `render.yaml` still names the old `pachapp-ai-cloud.js` and was left as it is. Old backup copies are in `old/`.
