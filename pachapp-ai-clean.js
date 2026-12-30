@@ -1,9 +1,14 @@
-const MYEXPRESS = require('ex' + 'press');
-const MYHTTP = require('ax' + 'ios');
+const path = require('path');
+const crypto = require('crypto');
+const MYEXPRESS = require('express');
+const MYHTTP = require('axios');
+const VERSION = 'v9.0';
 const app = MYEXPRESS();
 const PORT = process.env.PORT || 10000;
 app.use(MYEXPRESS.json());
-app.use(MYEXPRESS.static(__dirname));
+// v9: only the pages and pictures are public. The program files are not.
+const _static = MYEXPRESS.static(__dirname);
+app.use((req,res,next)=>{ return /^\/[\w.-]+\.(html|jpe?g|png|ico)$/i.test(req.path) ? _static(req,res,next) : next(); });
 app.use((req,res,next)=>{
   res.header('Access-Control-Allow-Origin','*');
   res.header('Access-Control-Allow-Headers','Content-Type');
@@ -47,7 +52,10 @@ const QR_HELP_TEXT = 'If international payment stuck with QR code, WhatsApp / Ca
 const TROUBLE_TEXT = 'Sorry, I could not process that just now. Please try again in a few minutes, or call caretaker ' + CARETAKER_NAME + ' at ' + CARETAKER_PHONE + '.';
 
 const FIRST_PHOTOS = [GITHUB_BASE + 'room1.jpg', GITHUB_BASE + 'outdoor1.jpg', GITHUB_BASE + 'pool1.jpg'];
-const SECOND_PHOTOS = [GITHUB_BASE + 'room1.jpg', GITHUB_BASE + 'room2.jpg', GITHUB_BASE + 'room3.jpg', GITHUB_BASE + 'room4.jpg', GITHUB_BASE + 'pool1.jpg', GITHUB_BASE + 'pool2.jpg', GITHUB_BASE + 'pool3.jpg', GITHUB_BASE + 'outdoor1.jpg', GITHUB_BASE + 'outdoor2.jpg', GITHUB_BASE + 'outdoor3.jpg'];
+// v9: fewer photos. "More photos" sends 4 new ones (none repeated), then the website link.
+const SECOND_PHOTOS = [GITHUB_BASE + 'room2.jpg', GITHUB_BASE + 'room3.jpg', GITHUB_BASE + 'pool2.jpg', GITHUB_BASE + 'outdoor2.jpg'];
+// v9: album link. To use another link, set YOUTUBE_ALBUM_LINK in Render.
+const ALBUM_LINK = process.env.YOUTUBE_ALBUM_LINK || 'https://www.youtube.com/watch?v=7hxF0l5uJZM';
 
 const CHECKIN = '2 PM';
 const CHECKOUT = '12 PM';
@@ -61,7 +69,7 @@ const POOL_INFO = 'The pool is a land art. Pool Private, Depth 120 cm, Kids allo
 const PAID_BARBECUE = 'Barbecue - Free for self use, Rs 250 for staff assistance, Rs 750 per 1 Kg of Chicken Barbecue serving.';
 const PAID_CAMPFIRE = 'Campfire - Rs 500.';
 const MUSIC_SYSTEM = 'Dolby Atmos music system in the hall (available only when the host, Uday Hue, is at the villa). Karaoke system with 1 microphone, free for guests. Music time: 7 PM to 11 PM.';
-const SPECIAL_TEXT = 'What makes Pachapp special? Our host, Uday Hue, is a music composer. When he is at the villa, he plays his own music for you, the albums Gajaayana and Synesthesia, and a new drum composition, Blossom on the Clouds, and talks with you about them. He loves making new friends and chatting about everything under the sun, and above and beyond it.\n\n_Sleep in an art gallery. Swim in a land art._';
+const SPECIAL_TEXT = 'What makes Pachapp special? Our host, Uday Hue, is a music composer. When he is at the villa, he plays his own music for you, the albums Gajaayana and Synesthesia, and a new drum composition, Blossom on the Clouds, and talks with you about them. He loves making new friends and chatting about everything under the sun, and above and beyond it.\n\nListen to his music: ' + ALBUM_LINK + '\n\n_Sleep in an art gallery. Swim in a land art._';
 const MUSIC_RENT = 'Music instruments on Rent - Keyboard (Thomman 88 keys): Rs 2000, Roland rhythm pad: Rs 1000, Guitar (Washburn electric): Rs 1000, Tabla: Rs 1000.';
 const TIMINGS = 'Starting time - Pool: 7 AM, Campfire: 7 PM, Music: 7 PM. Closing time - Pool: 10 PM, Music: 11 PM, Campfire: 11 PM, Grill: 11 PM. Swimming pool - please always enquire with the staff in charge.';
 const RULES = 'Smoking allowed, but drinks and smokes not allowed in music rooms. Alcohol allowed. Party / DJ allowed, Music till 11 PM. Early check-in / Late check-out charge applies.';
@@ -69,7 +77,6 @@ const PIN_POINTS = '20% Advance mandatory. Advance is not refundable. Balance pa
 const NEARBY = 'All nearby within 2 km. Tea plantation view Yes, Mountain view Yes.';
 const AMENITIES_SUMMARY = 'Pachapp Pool Villa - Wayanad\n\nArrival: ' + CHECKIN + '\nDeparture: ' + CHECKOUT + '\n\n' + MAX_GUESTS + '\n' + ROOMS_INFO + '\n\nFacilities: ' + FACILITIES + '\n\nActivities: ' + ACTIVITIES + '\n\nGames: ' + GAMES + '\n\nFood: ' + FOOD_INFO + '\n\nPool: ' + POOL_INFO + '\n\nPaid Activities: ' + PAID_BARBECUE + ' ' + PAID_CAMPFIRE + '\n\n' + MUSIC_SYSTEM + ' ' + MUSIC_RENT + '\n\nTimings: ' + TIMINGS + '\n\nRules: ' + RULES + '\n\nNearby: ' + NEARBY + '\n\nImportant: ' + PIN_POINTS;
 
-// STEP 1 DONE - Next: Memory + Dates
 // ===== MEMORY - Guest dates remembered in same chat =====
 const memory = {};
 function getMem(phone){ if(!memory[phone]) memory[phone]={photoCount:0, history:[]}; return memory[phone]; }
@@ -103,13 +110,42 @@ function buildTurns(prior, current){
   return out;
 }
 
-// ===== ALERT TO THE CARETAKER (v7) =====
-// Sent when a guest asks for a person, has a payment / QR problem, asks for pickup, or Hearty fails.
-// WhatsApp only allows free text to someone who messaged this number in the last 24 hours.
-// For a reliable alert, create an approved message template in Meta and set ALERT_TEMPLATE in Render.
+// ===== ALERTS AND WHATSAPP TEMPLATES (v9) =====
+// WhatsApp allows free text only to a person who wrote to this number in the last 24 hours.
+// To anyone else, only a message template approved by Meta is delivered. Hearty picks the right one by itself.
+// Settings in Render (all explained in SETUP.md):
+//   ALERT_PHONE = caretaker, OWNER_PHONE = owner, ALERT_TEMPLATE = alerts, GUEST_TEMPLATE = "we received your booking"
 const ALERT_PHONE = String(process.env.ALERT_PHONE || '918943666911').replace(/\D/g, '');
+const OWNER_PHONE = String(process.env.OWNER_PHONE || '').replace(/\D/g, '');
 const ALERT_TEMPLATE = process.env.ALERT_TEMPLATE || '';
 const ALERT_TEMPLATE_LANG = process.env.ALERT_TEMPLATE_LANG || 'en';
+const GUEST_TEMPLATE = process.env.GUEST_TEMPLATE || '';
+const GUEST_TEMPLATE_LANG = process.env.GUEST_TEMPLATE_LANG || 'en';
+const lastInbound = {};
+function canSendText(phone){ return !!lastInbound[phone] && Date.now() - lastInbound[phone] < 23.5*3600*1000; }
+function oneLine(t, max){ return String(t == null ? '' : t).replace(/\s+/g, ' ').trim().slice(0, max || 900) || '-'; }
+function apiErr(e){
+  const d = e && e.response && e.response.data && e.response.data.error;
+  return d ? 'code ' + (d.code || d.type) + ' | ' + String(d.message || '').slice(0, 250) : String((e && e.message) || e);
+}
+async function postWhatsApp(payload){
+  return MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', Object.assign({messaging_product:'whatsapp'}, payload), {timeout: 15000, headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
+}
+// Sends the text if WhatsApp allows it, otherwise the template. If the first way fails, the other is tried.
+async function notify(to, body, template, lang, params){
+  const text = function(){ return postWhatsApp({to: to, type:'text', text:{body: body}}); };
+  const tpl = function(){ return postWhatsApp({to: to, type:'template', template:{name: template, language:{code: lang}, components:[{type:'body', parameters: params.map(function(p){ return {type:'text', text: oneLine(p)}; })}]}}); };
+  const ways = !template ? [['text', text]] : canSendText(to) ? [['text', text], ['template', tpl]] : [['template', tpl], ['text', text]];
+  for(const w of ways){
+    try{ await w[1](); console.log('NOTIFY ' + w[0] + ' accepted for ...' + to.slice(-4) + (w[0] === 'text' && !canSendText(to) ? ' (may not arrive: no message from this number in 24 hours, template needed)' : '')); return w[0]; }
+    catch(e){ console.log('NOTIFY ' + w[0] + ' failed for ...' + to.slice(-4) + ': ' + apiErr(e)); }
+  }
+  return false;
+}
+async function alertPeople(phones, message){
+  for(const p of new Set(phones.filter(Boolean))) await notify(p, 'Hearty alert: ' + message, ALERT_TEMPLATE, ALERT_TEMPLATE_LANG, [message]);
+}
+// Alert to the caretaker: a guest asks for a person, has a payment / QR problem, asks for pickup, or Hearty fails.
 const _alertLast = {};
 async function sendAlert(guest, reason, text){
   try{
@@ -118,21 +154,8 @@ async function sendAlert(guest, reason, text){
     _alertLast[key] = now;
     console.log('ALERT NEEDED: ' + reason + ' | guest ' + guest);
     if(!ALERT_PHONE || String(guest) === ALERT_PHONE) return;
-    const body = 'Hearty alert: ' + reason + ' | Guest: +' + guest + ' | Message: ' + String(text || '').replace(/\s+/g, ' ').slice(0, 250);
-    const url = 'https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages';
-    const headers = {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}};
-    try{
-      await MYHTTP.post(url, {messaging_product:'whatsapp', to: ALERT_PHONE, type:'text', text:{body: body}}, headers);
-      console.log('ALERT SENT (text)');
-    }catch(e1){
-      const d = e1 && e1.response && e1.response.data && e1.response.data.error;
-      console.log('ALERT TEXT NOT DELIVERED: ' + ((d && d.message) || e1.message));
-      if(ALERT_TEMPLATE){
-        await MYHTTP.post(url, {messaging_product:'whatsapp', to: ALERT_PHONE, type:'template', template:{name: ALERT_TEMPLATE, language:{code: ALERT_TEMPLATE_LANG}, components:[{type:'body', parameters:[{type:'text', text: body.slice(0, 900)}]}]}}, headers);
-        console.log('ALERT SENT (template)');
-      }
-    }
-  }catch(e){ console.log('ALERT FAILED ' + ((e && e.response && e.response.data && JSON.stringify(e.response.data).slice(0,200)) || (e && e.message))); }
+    await alertPeople([ALERT_PHONE], reason + ' | Guest: +' + guest + ' | Message: ' + oneLine(text, 250));
+  }catch(e){ console.log('ALERT FAILED ' + apiErr(e)); }
 }
 
 // ===== DATES =====
@@ -208,12 +231,14 @@ function parseDates(text){
 
   // month word with a day beside it: "dec 20", "20 dec", "dec 20 to dec 23"
   const parts = rest.replace(/[,.?!;:()]/g, ' ').split(/\s+/).filter(Boolean);
+  let usedAt = -1;
   for(let i = 0; i < parts.length; i++){
     const mo = MONTHS[parts[i]];
     if(mo === undefined) continue;
     let d = null, yi = -1;
-    if(i > 0 && /^\d{1,2}$/.test(parts[i-1])){ d = parseInt(parts[i-1], 10); yi = i + 1; }
-    else if(i + 1 < parts.length && /^\d{1,2}$/.test(parts[i+1])){ d = parseInt(parts[i+1], 10); yi = i + 2; }
+    // v9: a number already used for one month is not used again, so "Dec 31 Jan 1" is not read as Jan 31.
+    if(i > 0 && usedAt !== i - 1 && /^\d{1,2}$/.test(parts[i-1])){ d = parseInt(parts[i-1], 10); yi = i + 1; usedAt = i - 1; }
+    else if(i + 1 < parts.length && /^\d{1,2}$/.test(parts[i+1])){ d = parseInt(parts[i+1], 10); yi = i + 2; usedAt = i + 1; }
     const yr = (yi >= 0 && yi < parts.length && /^20\d\d$/.test(parts[yi])) ? parseInt(parts[yi], 10) : undefined;
     if(d) add(mkDate(today, mo, d, yr));
   }
@@ -237,9 +262,22 @@ function parseDates(text){
   return dates;
 }
 function fmt(d){ return d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}); }
-function toISO(d){ return d.toISOString().slice(0,10); }
+function toISO(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function addDays(d, n){ return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+// Reads one date from Airtable or a form: 2026-12-31, 2026-12-31T00:00:00Z, 31/12/2026, 31 Dec 2026. Returns null if it is not a real date.
+function parseDay(v){
+  const t = String(v == null ? '' : v).trim();
+  let y, m, d, k;
+  if(/^\d{4}-\d{2}-\d{2}T/.test(t)){
+    const x = new Date(t); if(isNaN(x.getTime())) return null;
+    k = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata'}).format(x).split('-').map(Number); y = k[0]; m = k[1]; d = k[2];
+  } else if((k = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))){ y = +k[1]; m = +k[2]; d = +k[3]; }
+  else if((k = t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/))){ d = +k[1]; m = +k[2]; y = +k[3]; if(m > 12 && d <= 12){ const z = d; d = m; m = z; } }
+  else { if(!/[a-z]/i.test(t) || !/\d{4}/.test(t)) return null; const x = new Date(t); if(isNaN(x.getTime())) return null; y = x.getFullYear(); m = x.getMonth() + 1; d = x.getDate(); }
+  const out = new Date(y, m - 1, d);
+  return (out.getFullYear() === y && out.getMonth() === m - 1 && out.getDate() === d) ? out : null;
+}
 
-// STEP 2 DONE - Next: Availability + Calendar
 // ===== AVAILABILITY - Check Bookings table =====
 // Fix 1: reads ALL bookings (Airtable hands over 100 at a time), not only the first 100.
 // Fix 2: remembers the list for about a minute (change with BOOKINGS_CACHE_SECONDS in Render), so Airtable is not called on every message.
@@ -260,6 +298,7 @@ async function fetchAllBookings(fresh){
     offset = (res.data && res.data.offset) || null;
     pages++;
   }while(offset && pages < 50);
+  records = records.concat(await airbnbRows(fresh));
   _bookingsCache = {at: Date.now(), records: records};
   let _skipped = 0;
   for(const r of records){ if(bookingDates(r.fields || {}) === null) _skipped++; }
@@ -267,9 +306,9 @@ async function fetchAllBookings(fresh){
   return records;
 }
 // Reads one booking row. Column names are matched loosely (Checkin, Check-in, Check In, Arrival ...).
-// A row with a check-in date but no check-out date uses the Nights column, or else 1 night,
-// so it still blocks the date instead of being ignored. Returns false for cancelled rows,
-// null for rows with no usable date.
+// v9: a row with a readable check-in ALWAYS blocks at least that night, even when the check-out is empty,
+// the same day, before the check-in, or unreadable. "problem" then says what is wrong, so the owner can be warned.
+// Returns false for cancelled rows, null for rows with no usable check-in.
 function pickField(f, names){
   for(const name of names){
     for(const k of Object.keys(f)){
@@ -278,21 +317,122 @@ function pickField(f, names){
   }
   return null;
 }
+const IN_NAMES = ['checkin','checkindate','arrival','arrivaldate','startdate','from','date'];
+const OUT_NAMES = ['checkout','checkoutdate','departure','departuredate','enddate','to'];
 function bookingDates(f){
   const status = String(f.Status || '').trim().toLowerCase();
   if(status === 'cancelled' || status === 'canceled') return false;
-  const inRaw = pickField(f, ['checkin','checkindate','arrival','arrivaldate','startdate','from','date']);
-  if(!inRaw) return null;
-  const eIn = new Date(inRaw);
-  if(isNaN(eIn.getTime())) return null;
-  const outRaw = pickField(f, ['checkout','checkoutdate','departure','departuredate','enddate','to']);
-  let eOut = outRaw ? new Date(outRaw) : null;
-  if(!eOut || isNaN(eOut.getTime())){
-    const n = parseInt(pickField(f, ['nights','night','numberofnights']), 10);
-    eOut = new Date(eIn.getTime() + 86400000 * (n > 0 ? n : 1));
-  }
+  const eIn = parseDay(pickField(f, IN_NAMES));
+  if(!eIn) return null;
+  const n = parseInt(pickField(f, ['nights','night','numberofnights']), 10);
+  const byNights = addDays(eIn, n > 0 ? n : 1);
+  const outRaw = pickField(f, OUT_NAMES);
+  const eOut = outRaw ? parseDay(outRaw) : null;
+  if(outRaw && !eOut) return {eIn: eIn, eOut: byNights, problem: 'the check-out date cannot be read'};
+  if(eOut && eOut < eIn) return {eIn: eIn, eOut: byNights, problem: 'check-out ' + fmt(eOut) + ' is before check-in ' + fmt(eIn)};
+  if(!eOut || eOut.getTime() === eIn.getTime()) return {eIn: eIn, eOut: byNights};
+  const stay = Math.round((eOut - eIn) / 86400000);
+  if(stay > 30) return {eIn: eIn, eOut: eOut, problem: 'it blocks ' + stay + ' nights (' + fmt(eIn) + ' to ' + fmt(eOut) + '), please check the year'};
   return {eIn: eIn, eOut: eOut};
 }
+// Rows the owner should correct. Completely blank rows and old bookings are left out.
+function badRows(records){
+  const today = todayLocal(); const out = [];
+  records.forEach(function(r){
+    if(r.airbnb) return;
+    const f = r.fields || {}; const b = bookingDates(f);
+    if(b === false) return;
+    const name = String(f.Name || f['Guest Name'] || 'no name').slice(0, 60);
+    if(b === null){
+      const outDay = parseDay(pickField(f, OUT_NAMES));
+      if(outDay && outDay < today) return;
+      const inRaw = pickField(f, IN_NAMES);
+      if(inRaw) out.push({id: r.id, name: name, problem: 'the check-in date cannot be read (' + String(inRaw).slice(0, 30) + ')'});
+      else if(f.Name || f.Phone || outDay) out.push({id: r.id, name: name, problem: 'the check-in date is empty'});
+      return;
+    }
+    if(b.problem && b.eOut >= today) out.push({id: r.id, name: name, problem: b.problem});
+  });
+  return out;
+}
+// Bookings with a UTR whose payment nobody has marked as checked yet.
+function uncheckedPayments(records){
+  const today = todayLocal();
+  return records.filter(function(r){
+    const f = r.fields || {}; const b = bookingDates(f);
+    return b && b.eOut >= today && f.UTR && /^pending/i.test(String(f.Status || '').trim());
+  });
+}
+// ===== AIRBNB CALENDAR (v9) =====
+// In: AIRBNB_ICAL_URL in Render = the calendar export link from Airbnb (private; several links: separate with a comma).
+// Out: /pachapp-calendar.ics = the Airtable bookings for Airbnb to import. Only dates, no names or phone numbers.
+// Airbnb bookings are never sent back to Airbnb, so a cancelled booking frees itself on both sides.
+const AIRBNB_ICAL_URLS = String(process.env.AIRBNB_ICAL_URL || '').split(',').map(function(x){ return x.trim(); }).filter(Boolean);
+const _airbnb = {at: 0, rows: AIRBNB_ICAL_URLS.map(function(){ return []; }), okAt: 0, error: ''};
+function parseIcal(text, prefix){
+  const out = [];
+  if(!/BEGIN:VCALENDAR/.test(String(text))) throw new Error('the Airbnb link did not return a calendar');
+  String(text).replace(/\r?\n[ \t]/g, '').split('BEGIN:VEVENT').slice(1).forEach(function(ev, i){
+    const get = function(k){ const m = ev.match(new RegExp('^' + k + '(?:;[^:\\r\\n]*)?:(.*)$', 'm')); return m ? m[1].trim() : ''; };
+    const iso = function(v){ const m = v.match(/^(\d{4})(\d\d)(\d\d)(T(\d\d)(\d\d)(\d\d)Z)?/); return m ? m[1] + '-' + m[2] + '-' + m[3] + (m[4] ? 'T' + m[5] + ':' + m[6] + ':' + m[7] + 'Z' : '') : ''; };
+    const from = parseDay(iso(get('DTSTART'))), to = parseDay(iso(get('DTEND')));
+    if(!from || /CANCELLED/i.test(get('STATUS'))) return;
+    const blocked = /not available/i.test(get('SUMMARY'));
+    const end = to && to > from ? to : addDays(from, 1);
+    // Airbnb closes far-away dates by itself with one very long "Not available" entry. That is not a booking.
+    if(blocked && end - from > 60*86400000) return;
+    out.push({id: prefix + i, airbnb: blocked ? 'blocked' : 'reserved', fields: {Name: blocked ? 'Airbnb (dates closed)' : 'Airbnb booking', Checkin: toISO(from), Checkout: toISO(end), Status: 'From Airbnb'}});
+  });
+  return out;
+}
+// If Airbnb does not answer, the last copy is used and the owner is warned. Hearty keeps working.
+async function airbnbRows(fresh){
+  if(AIRBNB_ICAL_URLS.length && Date.now() - _airbnb.at > (fresh ? 60000 : 15*60000)){
+    _airbnb.at = Date.now();
+    const errors = [];
+    await Promise.all(AIRBNB_ICAL_URLS.map(async function(url, i){
+      try{
+        const r = await MYHTTP.get(url, {timeout: 8000, responseType: 'text'});
+        _airbnb.rows[i] = parseIcal(r.data, 'airbnb' + i + '-');
+      }catch(e){ errors.push(String((e && e.message) || e).slice(0, 120)); }
+    }));
+    _airbnb.error = errors.join(' | ');
+    if(errors.length) console.log('AIRBNB CALENDAR ERROR ' + _airbnb.error); else _airbnb.okAt = Date.now();
+  }
+  return [].concat.apply([], _airbnb.rows);
+}
+// The same guest stay in Airbnb and Airtable with different dates, or two different guests on one date.
+function airbnbClashes(records){
+  const today = todayLocal(); const out = [];
+  const own = records.filter(function(r){ return !r.airbnb; }).map(function(r){ return {r: r, b: bookingDates(r.fields || {})}; }).filter(function(x){ return x.b && x.b.eOut >= today; });
+  records.filter(function(r){ return r.airbnb === 'reserved'; }).forEach(function(a){
+    const b = bookingDates(a.fields);
+    own.forEach(function(x){
+      if(b.eIn < x.b.eOut && b.eOut > x.b.eIn && (+b.eIn !== +x.b.eIn || +b.eOut !== +x.b.eOut)) out.push({id: x.r.id + a.fields.Checkin, name: String(x.r.fields.Name || 'no name').slice(0, 60), problem: 'possible double booking: ' + fmt(x.b.eIn) + ' to ' + fmt(x.b.eOut) + ' here, but Airbnb has ' + fmt(b.eIn) + ' to ' + fmt(b.eOut)});
+    });
+  });
+  return out;
+}
+app.get('/pachapp-calendar.ics', async (req,res)=>{
+  try{
+    const today = todayLocal();
+    const d = function(x){ return toISO(x).replace(/-/g, ''); };
+    const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pachapp//Hearty//EN', 'CALSCALE:GREGORIAN'];
+    (await fetchAllBookings()).forEach(function(r){
+      const b = !r.airbnb && bookingDates(r.fields || {});
+      if(!b || b.eOut < today) return;
+      lines.push('BEGIN:VEVENT', 'UID:' + crypto.createHash('sha256').update(r.id).digest('hex').slice(0, 24) + '@pachapp.green', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + d(b.eIn), 'DTEND;VALUE=DATE:' + d(b.eOut), 'SUMMARY:Booked', 'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    res.header('Cache-Control', 'no-store');
+    return res.type('text/calendar').send(lines.join('\r\n') + '\r\n');
+  }catch(e){
+    // Never send an empty calendar on an error: Airbnb would open all the dates.
+    console.log('CALENDAR LINK ERROR ' + apiErr(e)); return res.sendStatus(503);
+  }
+});
+
 async function checkAvailability(checkin, checkout, fresh){
   const records = await fetchAllBookings(fresh);
   for(const r of records){
@@ -312,10 +452,8 @@ async function getBookedDaysForMonth(year, month){
     if(!b) continue;
     let d = new Date(b.eIn.getTime());
     while(d < b.eOut){
-      if(d.getFullYear()===year && d.getMonth()===month){
-        booked.add(d.getDate());
-      }
-      d = new Date(d.getTime()+86400000);
+      if(d.getFullYear()===year && d.getMonth()===month) booked.add(d.getDate());
+      d = addDays(d, 1);
     }
   }
   return booked;
@@ -342,22 +480,86 @@ function buildWeekCalendar(year, month, bookedSet){
   return lines.join('\n');
 }
 
+// Month calendar with an optional first line. The current month follows Indian time.
+async function sendCalendar(to, day, lead){
+  const y = day.getFullYear(), m = day.getMonth();
+  const cal = buildWeekCalendar(y, m, await getBookedDaysForMonth(y, m));
+  const title = day.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
+  await sendText(to, (lead ? lead + '\n\n' : '') + title + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+}
+
+// ===== WAYANAD TIME AND WEATHER (v9) =====
+// Forecast from MET Norway (yr.no): free, no key, up to 9 days ahead. They ask for credit in the message and for
+// the app to say who it is (User-Agent), and not to ask again before the forecast has expired.
+const WEATHER_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=11.5600&lon=76.1300';
+let _weather = {until: 0, days: null};
+function wayanadNow(){
+  return new Intl.DateTimeFormat('en-IN', {timeZone:'Asia/Kolkata', weekday:'long', day:'numeric', month:'short', year:'numeric', hour:'numeric', minute:'2-digit', hour12:true}).format(new Date());
+}
+function isTimeQuestion(t){
+  return /\b(what(?:'?s| is)? (?:the )?(?:current |local )?time (?:is it|now|there|in (?:wayanad|india|kerala))|what(?:'?s| is) the (?:current |local )?time\s*\??$|(?:current|local) time|time now)\b|\bwhat(?:'?s| is) the time\s*\??$|സമയം എത്ര|ഇപ്പോൾ സമയം|ഇപ്പോള്‍ സമയം/i.test(String(t).trim());
+}
+// A message that also asks to book or about free dates goes to the calendar, not the weather.
+function isWeatherQuestion(t){
+  return /\b(weather|climate|rain|rains|rainy|raining|temperature|forecast|monsoon)\b|കാലാവസ്ഥ|മഴ/i.test(t) && !/\b(book|booking|available|availability|vacancy|price|rate)\b/i.test(t);
+}
+function summariseWeather(series){
+  const days = {};
+  series.forEach(function(x, i){
+    const day = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata'}).format(new Date(x.time));
+    const temp = x.data && x.data.instant && x.data.instant.details && x.data.instant.details.air_temperature;
+    const d = days[day] = days[day] || {min: 99, max: -99, rain: 0};
+    if(typeof temp === 'number'){ d.min = Math.min(d.min, temp); d.max = Math.max(d.max, temp); }
+    const gap = series[i+1] ? (new Date(series[i+1].time) - new Date(x.time)) / 3600000 : 6;
+    const next = gap <= 1 ? x.data.next_1_hours : x.data.next_6_hours;
+    d.rain += (next && next.details && next.details.precipitation_amount) || 0;
+  });
+  return days;
+}
+async function getWeather(){
+  if(_weather.days && Date.now() < _weather.until) return _weather.days;
+  const r = await MYHTTP.get(WEATHER_URL, {timeout: 8000, headers:{'User-Agent': 'PachappHearty/9.0 ' + WEBSITE}});
+  const exp = new Date((r.headers && r.headers.expires) || 0).getTime() || 0;
+  _weather = {until: Math.max(exp, Date.now() + 30*60000), days: summariseWeather(r.data.properties.timeseries)};
+  return _weather.days;
+}
+function weatherLine(day, w){
+  const rain = w.rain < 0.5 ? 'no rain expected' : w.rain < 5 ? 'light rain possible' : w.rain < 20 ? 'rain expected' : 'heavy rain expected';
+  return day.toLocaleDateString('en-IN', {weekday:'short', day:'numeric', month:'short'}) + ': ' + Math.round(w.min) + ' to ' + Math.round(w.max) + '°C, ' + rain;
+}
+async function weatherReply(dates){
+  const today = todayLocal();
+  let days;
+  try{ days = await getWeather(); }
+  catch(e){ console.log('WEATHER ERROR ' + apiErr(e)); return 'Sorry, I cannot check the weather just now. For the weather at the villa, please call caretaker ' + CARETAKER_NAME + ' at ' + CARETAKER_PHONE + '.'; }
+  const want = [];
+  if(dates && dates.length){ const end = dates[1] || dates[0]; for(let d = dates[0]; d <= end && want.length < 9; d = addDays(d, 1)) want.push(d); }
+  else for(let i = 0; i < 3; i++) want.push(addDays(today, i));
+  const lines = want.filter(function(d){ return days[toISO(d)] && days[toISO(d)].max > -99; }).map(function(d){ return weatherLine(d, days[toISO(d)]); });
+  if(!lines.length) return 'The forecast covers only about the next 9 days, so I cannot see ' + fmt(want[0]) + ' yet. Please ask me again closer to the date.';
+  return 'Weather in Meppadi, Wayanad:\n\n' + lines.join('\n') + '\n\nForecast: MET Norway (yr.no)';
+}
+
 // ===== GROK - Hearty - Reply in same language as guest =====
 let groqReady = false;
 if (GROQ_API_KEY || GEMINI_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
-console.log('ALERTS: ' + (ALERT_TEMPLATE ? 'text, then template ' + ALERT_TEMPLATE : 'text only') + ' to ' + ALERT_PHONE);
+console.log('ALERTS: caretaker ' + (ALERT_PHONE ? 'yes' : 'no') + ', owner ' + (OWNER_PHONE ? 'yes' : 'NOT SET') + ' | alert template: ' + (ALERT_TEMPLATE || 'NOT SET') + ' | guest template: ' + (GUEST_TEMPLATE || 'NOT SET') + ' | Airbnb calendar: ' + (AIRBNB_ICAL_URLS.length ? 'on' : 'NOT SET') + ' | owner page: ' + (String(process.env.OWNER_PASSWORD || '').length >= 8 ? 'on' : 'off'));
 console.log('VOICE ENGINE: ' + (STT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_STT_MODEL + '), Groq as backup' : 'groq whisper') + ' | REPLY ENGINE: ' + (CHAT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_MODEL + '), Groq as backup' : 'groq (' + GROQ_MODEL + ')'));
+const OTHER_SCRIPT = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
 async function grokReply(userText, mem){
   if(!groqReady) return null;
+  const guestIsEnglish = !!(mem && mem.lang === 'en');
   const guestIsMalayalam = /[\u0D00-\u0D7F]/.test(userText) || !!(mem && mem.lang === 'ml');
   const guestIsOther = !!(mem && mem.lang === 'other');
   const langRule = guestIsOther
     ? ' LANGUAGE RULE: Reply in simple English. The system translates your reply into the guest language afterwards.'
     : guestIsMalayalam
     ? ' LANGUAGE RULE (very important): The guest wrote in Malayalam. Reply ONLY in Malayalam script. Do NOT reply in Hindi, Tamil, Telugu, Kannada or any other language. Keep names, prices and links exactly as they are.'
+    : guestIsEnglish
+    ? ' LANGUAGE RULE (very important): The guest wrote in English. Reply ONLY in English, even if earlier messages were in another language.'
     : ' LANGUAGE RULE (very important): Reply in the SAME language and style the guest used. If the guest wrote English, reply in English. If the guest wrote Malayalam using English letters, reply the same way in English letters. If the guest writes in any other language than English or Malayalam, reply in simple English.';
-  const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + langRule + ' You can see the recent conversation, so understand short follow-ups like "and the next day?" from it.' + (mem && mem.checkin && mem.checkout ? ' The guest has already chosen ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' (the system checked these dates). You may mention them, but never say yourself that any date is available.' : '') + ' CALENDAR RULE (very important): You cannot see the booking calendar. Never say that any date is available, free, vacant or booked. If the guest asks about dates, ask them to type exact dates like "Dec 20 to Dec 22" so the system can check.';
+  const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + langRule + ' You can see the recent conversation, so understand short follow-ups like "and the next day?" from it.' + (mem && mem.checkin && mem.checkout ? ' The guest has already chosen ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' (the system checked these dates). You may mention them, but never say yourself that any date is available.' : '') + ' The date and time in Wayanad now: ' + wayanadNow() + '. CALENDAR RULE (very important): You cannot see the booking calendar. Never say that any date is available, free, vacant or booked. If the guest asks about dates, ask them to type exact dates like "Dec 20 to Dec 22" so the system can check.';
   async function ask(sys){
     return (await aiChat(sys, userText, (mem && mem.prior) || [])) || null;
   }
@@ -367,6 +569,11 @@ async function grokReply(userText, mem){
     if(guestIsMalayalam && out && !/[\u0D00-\u0D7F]/.test(out)){
       out = await ask(systemPrompt + ' Your previous answer was NOT in Malayalam. Answer again, ONLY in Malayalam script.');
     }
+    // v9: English guest but the answer has another script in it: ask once more
+    if(guestIsEnglish && out && OTHER_SCRIPT.test(out)){
+      out = await ask(systemPrompt + ' Your previous answer was NOT in English. Answer again, ONLY in English.');
+      if(out && OTHER_SCRIPT.test(out)) out = null;
+    }
     const _dateish = /\d/.test(userText) || new RegExp(MONTH_RE, 'i').test(userText) || /weekend|tomorrow|today|next week|holiday|festival|christmas|new year|onam|vishu|diwali|eid/i.test(userText);
     if(out && _dateish && /(?:is|are|will be|still|currently|be)\s+(?:available|free|vacant|open)\b|available\s+(?:for|on|from)\b|\bvacant\b/i.test(out)){
       out = 'What dates are you planning? Please type them like: Dec 20 to Dec 22, and I will check the calendar for you.';
@@ -375,7 +582,6 @@ async function grokReply(userText, mem){
   }catch(e){ console.log('GROK ERROR ' + e.message); return null; }
 }
 
-// STEP 4 DONE - Next: Amenities + Webhook - Final
 // ===== SEND =====
 async function sendText(to, body){
   if(!PHONE_NUMBER_ID || !WHATSAPP_TOKEN) console.log('MISSING ENV PHONE_NUMBER_ID or WHATSAPP_TOKEN');
@@ -394,7 +600,6 @@ async function sendImage(to, link, caption){
   await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{link:link, caption:caption||''}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
 }
 
-// STEP 4 DONE - Next: Amenities + Webhook - Final
 // ===== VOICE FIX - Malayalam voice notes =====
 // Whisper guesses the language by itself. Malayalam is often mistaken for Tamil, Telugu or Kannada.
 // Step 1: transcribe normally. Step 2: if the result came out in Tamil / Telugu / Kannada script,
@@ -466,6 +671,8 @@ const SCRIPTS = [
   {code:'ja', name:'Japanese', re:/[\u3040-\u30FF]/g}, {code:'ko', name:'Korean', re:/[\uAC00-\uD7AF]/g}, {code:'th', name:'Thai', re:/[\u0E00-\u0E7F]/g}
 ];
 const ENGLISH_COMMON = new Set(['a', 'about', 'additional', 'address', 'adult', 'adults', 'advance', 'after', 'again', 'all', 'already', 'also', 'am', 'an', 'and', 'another', 'any', 'anything', 'are', 'around', 'as', 'ask', 'at', 'availability', 'available', 'back', 'bathroom', 'bathrooms', 'be', 'beautiful', 'bed', 'beds', 'been', 'before', 'best', 'between', 'big', 'book', 'booked', 'booking', 'both', 'breakfast', 'but', 'by', 'can', 'cancel', 'cancellation', 'charge', 'charges', 'check', 'checkin', 'checkout', 'child', 'children', 'clean', 'close', 'closed', 'coffee', 'come', 'cost', 'could', 'date', 'dates', 'day', 'days', 'did', 'different', 'dinner', 'directions', 'distance', 'do', 'does', 'done', 'down', 'during', 'each', 'eight', 'evening', 'event', 'ever', 'every', 'everything', 'extra', 'family', 'far', 'few', 'find', 'first', 'five', 'food', 'for', 'four', 'free', 'friends', 'from', 'full', 'get', 'give', 'go', 'going', 'good', 'got', 'great', 'group', 'guest', 'guests', 'had', 'half', 'has', 'have', 'he', 'hello', 'her', 'here', 'hey', 'hi', 'high', 'his', 'holiday', 'how', 'i', 'if', 'in', 'into', 'is', 'it', 'its', 'just', 'kid', 'kids', 'kitchen', 'know', 'last', 'left', 'let', 'like', 'little', 'location', 'long', 'look', 'low', 'lunch', 'make', 'many', 'map', 'may', 'me', 'might', 'month', 'more', 'morning', 'most', 'much', 'must', 'my', 'near', 'nearby', 'need', 'never', 'new', 'next', 'nice', 'night', 'nights', 'nine', 'no', 'not', 'nothing', 'of', 'off', 'ok', 'okay', 'old', 'on', 'one', 'only', 'open', 'or', 'other', 'our', 'out', 'over', 'own', 'paid', 'parking', 'party', 'pay', 'payment', 'people', 'per', 'person', 'pet', 'pets', 'photo', 'photos', 'place', 'places', 'please', 'pool', 'price', 'prices', 'private', 'rate', 'rates', 'reach', 'refund', 'right', 'room', 'rooms', 'route', 'same', 'see', 'seven', 'shall', 'she', 'short', 'should', 'six', 'small', 'so', 'some', 'someone', 'something', 'stay', 'still', 'such', 'take', 'tea', 'tell', 'ten', 'than', 'thank', 'thanks', 'that', 'the', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'three', 'time', 'timing', 'timings', 'to', 'today', 'tomorrow', 'tonight', 'too', 'tourist', 'trip', 'two', 'under', 'up', 'us', 'use', 'vacation', 'very', 'vibe', 'view', 'views', 'villa', 'visit', 'visiting', 'want', 'was', 'we', 'week', 'weekend', 'were', 'what', 'when', 'where', 'whether', 'which', 'who', 'whom', 'why', 'wifi', 'will', 'with', 'would', 'yes', 'yet', 'you', 'your', 'yours']);
+const ENGLISH_SHORT = new Set(['weather', 'climate', 'calendar', 'music', 'barbecue', 'campfire', 'karaoke', 'games', 'activities', 'amenities', 'facilities', 'rules', 'pickup', 'swimming', 'wayanad', 'caretaker', 'contact', 'help', 'images', 'pictures', 'video', 'videos', 'website', 'discount', 'rain', 'vacancy', 'details']);
+const NEUTRAL_WORDS = new Set(['ok', 'okay', 'hi', 'hello', 'hey', 'yes', 'no', 'thanks', 'thank', 'you', 'please', 'good', 'morning', 'evening', 'night', 'to', 'and', 'may', 'on', 'wayanad']);
 // Returns {lang:'ml'|'mllatin'|'en'|'other', name, re} for this message, or null when it is too short to tell.
 async function detectGuest(text){
   const counts = SCRIPTS.map(function(sc){ const m = String(text).match(sc.re); return {sc: sc, n: m ? m.length : 0}; }).filter(function(x){ return x.n > 0; });
@@ -475,7 +682,13 @@ async function detectGuest(text){
     const sc = counts[0].sc; return {lang:'other', name: sc.name, re: new RegExp(sc.re.source)};
   }
   const words = String(text).toLowerCase().match(/[a-z]+/g) || [];
-  if(words.some(function(w){ return MANGLISH_WORDS.has(w); })) return {lang:'mllatin'};
+  const known = words.filter(function(w){ return ENGLISH_COMMON.has(w); }).length;
+  // "undo" is also an English word: "Can I undo my booking" is English, "room undo" is Malayalam.
+  const mostlyEnglish = words.length >= 4 && known / words.length >= 0.6;
+  if(!mostlyEnglish && words.some(function(w){ return MANGLISH_WORDS.has(w); })) return {lang:'mllatin'};
+  // v9: short English messages ("pool price?", "breakfast") also switch the reply to English.
+  // Words every guest uses ("ok", "hi", "thanks") do not change the language.
+  if(words.length && words.length < 3 && words.every(function(w){ return ENGLISH_COMMON.has(w) || ENGLISH_SHORT.has(w); }) && words.some(function(w){ return !NEUTRAL_WORDS.has(w); })) return {lang:'en'};
   if(words.length >= 3){
     const eng = words.filter(function(w){ return ENGLISH_COMMON.has(w); }).length;
     if(eng / words.length >= 0.15 || words.length < 4) return {lang:'en'};
@@ -634,6 +847,7 @@ app.post('/webhook', async (req,res)=>{
     res.sendStatus(200); res = {sendStatus: function(){}};
     const from = msg.from;
     _guest = from;
+    lastInbound[from] = Date.now();
     const mem = getMem(from);
     mem._t0 = Date.now();
     let text = '';
@@ -677,6 +891,10 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
 
+    // ===== TIME AND WEATHER IN WAYANAD (v9) =====
+    if(isTimeQuestion(text)){ await sendText(from, 'The time in Wayanad now is ' + wayanadNow() + '.'); return res.sendStatus(200); }
+    if(isWeatherQuestion(text)){ await sendText(from, await weatherReply(parseDates(text))); return res.sendStatus(200); }
+
         // ===== TOURIST PLACES - ALL QUESTIONS -> ONE ANSWER =====
     const _isTouristQ = has(lower, 'tourist') || has(lower, 'sightseeing') || has(lower, 'places to visit') || has(lower, 'places to see') || has(lower, 'tourist spots') || has(lower, 'attraction') || has(lower, 'best place') || has(lower, 'waterfall') || has(lower, 'tea plantation') || has(lower, 'view point') || has(lower, 'viewpoint') || has(lower, 'day trip') || (has(lower, 'nearby') && (has(lower, 'place') || has(lower, 'visit') || has(lower, 'see') || has(lower, 'do') || has(lower, 'go'))) || (has(lower, 'near by') && has(lower, 'place'));
     if(_isTouristQ){
@@ -684,7 +902,6 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
 
-    // Amenities - full list only for general question
     // Amenities - full list only for general question
     if(has(lower, 'amenit') || has(lower, 'facilit') || has(lower, 'what is there') || has(lower, 'whats there') || has(lower, 'what facilities')){
       await sendText(from, AMENITIES_SUMMARY + '\n\nWhat dates are you planning?');
@@ -697,7 +914,7 @@ app.post('/webhook', async (req,res)=>{
     if(has(lower, 'pool')){ await sendText(from, 'Yes, private pool available - the pool is a land art. Pool timings 7 AM to 10 PM.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(has(lower, 'kitchen')){ await sendText(from, 'Yes, private kitchen with stove, fridge, utensils, kettle.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(has(lower, 'breakfast') || has(lower, 'dinner') || has(lower, 'food')){ await sendText(from, 'Yes, free and paid Breakfast / Dinner available. Please inform in advance.\n\nWhat dates are you planning?'); return res.sendStatus(200); }    
-           if(has(lower, 'album') || has(lower, 'which album') || has(lower, 'which music') || has(lower, 'youtube')){ await sendText(from, 'Host Uday Hue is a music composer. If he is there, he will play his own music album as live music.\n\nListen here: https://www.youtube.com/watch?v=7hxF0l5uJZM&list=RD7hxF0l5uJZM&start_radio=1\n\nWhat dates are you planning?'); return res.sendStatus(200); }
+           if(has(lower, 'album') || has(lower, 'which album') || has(lower, 'which music') || has(lower, 'youtube')){ await sendText(from, 'Host Uday Hue is a music composer. If he is there, he will play his own music album as live music.\n\nListen here: ' + ALBUM_LINK + '\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(has(lower, 'music') || has(lower, 'live music') || has(lower, 'dj') || has(lower, 'keyboard') || has(lower, 'guitar') || has(lower, 'instrument') || has(lower, 'karaoke') || has(lower, 'dolby') || has(lower, 'atmos')){ await sendText(from, 'Yes, live music till 11 PM. Host Uday Hue is a music composer - if he is there, he will play his own music album as live music. Dolby Atmos music system in the hall (only when the host is there) and a free Karaoke system with 1 microphone. Music instruments on Rent - Keyboard Rs 2000, Roland rhythm pad Rs 1000, Guitar Rs 1000. Music time: 7 PM to 11 PM. Ask which album for YouTube link.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
     if(has(lower, 'host') || has(lower, 'owner') || has(lower, 'who is') || has(lower, 'whose villa')){ await sendText(from, 'Our hosts are Uday Hue, Reshma Uday, and Sarwaswa Uday. Host Uday Hue is a music composer.\n\nWhat dates are you planning?'); return res.sendStatus(200); }
 
@@ -708,7 +925,7 @@ app.post('/webhook', async (req,res)=>{
         if(mem.photoCount===0){
           mem.photoCount=1;
           for(const p of SECOND_PHOTOS){ try{ await sendImage(from,p); }catch(e){ console.log('SEND IMAGE FAIL ' + p); } }
-          await sendText(from, 'These are 10 photos - 4 Rooms, 3 Pool, 3 Outdoor.\n\nWant all photos + videos? Type - more photos');
+          await sendText(from, 'Here are 4 more photos - 2 Rooms, 1 Pool, 1 Outdoor.\n\nWant all photos + videos? Type - more photos');
           return res.sendStatus(200);
         } else {
           mem.photoCount=2;
@@ -744,28 +961,9 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
 
-// STEP 5A DONE - Next: 5B
-        // Calendar request
+    // Calendar request, no date in the message
     if((has(lower, 'calendar') || has(lower, 'calender') || has(lower, 'availab') || has(lower, 'free')) && parseDates(text).length===0){
-      const now = new Date();
-      const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
-      const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
-      const monthTitle = now.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-                  let topLine = '';
-      const reqDates = parseDates(text);
-      if(reqDates && reqDates.length > 0){
-        const req = reqDates[0];
-        const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-        const dateShort = monthNames[req.getMonth()] + ' ' + req.getDate();
-        const today = new Date(); today.setHours(0,0,0,0);
-        const reqDay = new Date(req.getFullYear(), req.getMonth(), req.getDate());
-        if(reqDay < today){
-          topLine = 'Sorry, ' + dateShort + ' is NOT available - date has passed.\n\n';
-        } else if(req.getFullYear() === now.getFullYear() && req.getMonth() === now.getMonth()){
-          if(booked.has(req.getDate())){ topLine = 'Sorry, ' + dateShort + ' is NOT available - already booked.\n\n'; } else { topLine = 'Yes, ' + dateShort + ' is available.\n\n'; }
-        }
-      }
-      await sendText(from, monthTitle + '\n\n' + topLine + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+      await sendCalendar(from, todayLocal());
       return res.sendStatus(200);
     }
     // Amenities - with booked-date fix
@@ -774,11 +972,9 @@ app.post('/webhook', async (req,res)=>{
       if(mem.checkin && mem.checkout){
         const avail = await checkAvailability(mem.checkin, mem.checkout);
         if(!avail){
+          const _wanted = mem.checkin;
           mem.checkin=null; mem.checkout=null; mem.villaType='';
-          const booked = await getBookedDaysForMonth(new Date().getFullYear(), new Date().getMonth());
-          const cal = buildWeekCalendar(new Date().getFullYear(), new Date().getMonth(), booked);
-          const monthTitle = new Date().toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-          await sendText(from, 'Sorry, that date is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+          await sendCalendar(from, _wanted, 'Sorry, that date is already booked ❌');
           return res.sendStatus(200);
         }
         await sendText(from, 'Yes - Still AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa.\n\n' + amen + '\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
@@ -791,7 +987,7 @@ app.post('/webhook', async (req,res)=>{
     const dates = parseDates(text);
     if(dates.length>=1){
       const cin = dates[0];
-      const cout = dates[1] || new Date(cin.getTime()+86400000);
+      const cout = dates[1] || addDays(cin, 1);
       const _t0 = todayLocal();
       if(cin < _t0){
         const _mn = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -803,41 +999,27 @@ app.post('/webhook', async (req,res)=>{
       const avail = await checkAvailability(cin, cout);
       if(!avail){
         mem.checkin=null; mem.checkout=null; mem.villaType='';
-        const booked = await getBookedDaysForMonth(cin.getFullYear(), cin.getMonth());
-        const cal = buildWeekCalendar(cin.getFullYear(), cin.getMonth(), booked);
-        const monthTitle = cin.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-        await sendText(from, 'Sorry, ' + fmt(cin) + ' is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+        const _span = cout - cin > 86400000 ? fmt(cin) + ' to ' + fmt(cout) + ' is not fully free' : fmt(cin) + ' is already booked';
+        await sendCalendar(from, cin, 'Sorry, ' + _span + ' ❌');
         return res.sendStatus(200);
       }
       mem.checkin=cin; mem.checkout=cout; mem.villaType='Full Villa';
       await sendText(from, 'AVAILABLE for ' + fmt(cin) + ' to ' + fmt(cout) + ' - Full Villa.\nWeekday Rs 6400 / Weekend Rs 8000 / Festival-Holiday Rs 9600 for 8 people. Extra Rs 800 per head beyond 8.\n\nYou can calculate exact price in booking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
       return res.sendStatus(200);
     }
-// STEP 5B DONE - Next: 5C
-        // Calendar request
-            // Calendar request - only when NO date in message, let Dates handle date + available
-    if((has(lower, 'calendar') || has(lower, 'calender') || has(lower, 'avail') || has(lower, 'vacan') || has(lower, 'vacca') || has(lower, 'free') || lower === 'room' || lower === 'room?' || has(lower, 'which dates') || has(lower, 'when is it free') || has(lower, 'next available')) && parseDates(text).length===0){
-      const now = new Date();
-      const booked = await getBookedDaysForMonth(now.getFullYear(), now.getMonth());
-      const cal = buildWeekCalendar(now.getFullYear(), now.getMonth(), booked);
-      const monthTitle = now.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-      await sendText(from, monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+    // Other ways of asking for the calendar, no date in the message
+    if((has(lower, 'avail') || has(lower, 'vacan') || has(lower, 'vacca') || lower === 'room' || lower === 'room?' || has(lower, 'which dates')) && parseDates(text).length===0){
+      await sendCalendar(from, todayLocal());
       return res.sendStatus(200);
     }
-   
-   
-
-// STEP 5B DONE - Next: 5C
         // Vacancy / Pax - e.g. 14 adults 5 childrens - continuity, never ask date again if memory has date
     if(has(lower, 'vacan') || has(lower, 'adult') || has(lower, 'children') || has(lower, 'child') || has(lower, 'guest') || has(lower, 'pax') || has(lower, 'people') || has(lower, 'person')){
       if(mem.checkin && mem.checkout){
         const avail = await checkAvailability(mem.checkin, mem.checkout);
         if(!avail){
+          const _wanted = mem.checkin;
           mem.checkin=null; mem.checkout=null; mem.villaType='';
-          const booked = await getBookedDaysForMonth(new Date().getFullYear(), new Date().getMonth());
-          const cal = buildWeekCalendar(new Date().getFullYear(), new Date().getMonth(), booked);
-          const monthTitle = new Date().toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-          await sendText(from, 'Sorry, that date is already booked ❌\n\n' + monthTitle + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+          await sendCalendar(from, _wanted, 'Sorry, that date is already booked ❌');
           return res.sendStatus(200);
         }
         await sendText(from, 'Yes - Still AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa for ' + text + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
@@ -888,48 +1070,203 @@ app.get('/webhook', (req,res)=>{
   return res.sendStatus(403);
 });
 
-app.get('/', (req,res)=>{ res.send('Pachapp AI Live - CLEAN - Guest DM Only'); });
+app.get('/', (req,res)=>{ res.send('Pachapp AI Live - CLEAN - Guest DM Only - ' + VERSION); });
+// ===== BOOKINGS: SAVE, ALERTS, OWNER PAGE (v9) =====
 // API - Booking form availability - uses same Airtable check as DM
 app.get('/api/check-availability', async (req,res)=>{
   try{
     const checkin = req.query.checkin || '';
     const checkout = req.query.checkout || '';
     if(!checkin || !checkout){ return res.json({available:true}); }
-    const cin = new Date(checkin);
-    const cout = new Date(checkout);
-    const avail = await checkAvailability(cin, cout, true);
-    return res.json({available: avail});
+    const cin = parseDay(checkin);
+    let cout = parseDay(checkout);
+    if(!cin || !cout || cout < cin) return res.json({available:false, error:'Please check the dates.'});
+    if(cout.getTime() === cin.getTime()) cout = addDays(cin, 1);
+    return res.json({available: await checkAvailability(cin, cout, true)});
   }catch(e){ console.log('FORM CHECK ERROR ' + e.message); return res.json({available:false, error:'Could not verify availability right now. Please try again in a few minutes.'}); }
 });
-// API - Booking form save to Airtable - Bookings table: Checkin, Checkout, Nights
+
+function normalPhone(p){
+  let d = String(p || '').replace(/\D/g, '').replace(/^00/, '');
+  if(/^0[6-9]\d{9}$/.test(d)) d = d.slice(1);
+  if(/^[6-9]\d{9}$/.test(d)) d = '91' + d;
+  return d.length >= 11 && d.length <= 15 ? d : '';
+}
+function money(v){ const n = Math.round(Number(v)); return n > 0 && n < 10000000 ? n : 0; }
+function tableUrl(){ return 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/' + encodeURIComponent(AIRTABLE_TABLE); }
+function airtableHeaders(){ return {timeout: 15000, headers:{Authorization:'Bearer ' + AIRTABLE_TOKEN, 'Content-Type':'application/json'}}; }
+
+// Saves one booking. The main columns are always saved. The extra ones (Guests, Total, Advance, Breakfast, Notes, Source)
+// are saved when the column exists in Airtable. A missing column never stops a booking; it is listed on the owner page.
+const missingColumns = new Set();
+async function createBookingRow(core, extra){
+  const more = {};
+  for(const k of Object.keys(extra)){ if(extra[k] !== '' && extra[k] !== 0 && extra[k] != null) more[k] = extra[k]; }
+  while(Object.keys(more).length){
+    try{
+      const r = await MYHTTP.post(tableUrl(), {records:[{fields: Object.assign({}, core, more)}], typecast: true}, airtableHeaders());
+      return r.data.records[0].id;
+    }catch(e){
+      const status = e && e.response && e.response.status;
+      const m = apiErr(e);
+      console.log('AIRTABLE SAVE WITH DETAILS FAILED ' + m);
+      if(status !== 422) throw e;
+      const bad = Object.keys(more).find(function(k){ return m.indexOf('"' + k + '"') !== -1; });
+      if(!bad) break;
+      delete more[bad]; missingColumns.add(bad);
+    }
+  }
+  const r = await MYHTTP.post(tableUrl(), {records:[{fields: core}], typecast: true}, airtableHeaders());
+  return r.data.records[0].id;
+}
+// One booking at a time, so two guests pressing "Confirm" together cannot both get the same date.
+let _bookingQueue = Promise.resolve();
+function oneAtATime(job){ const p = _bookingQueue.then(job, job); _bookingQueue = p.catch(function(){}); return p; }
+
+async function saveBooking(b, status){
+  const cin = parseDay(b.checkin);
+  const n = parseInt(b.nights, 10);
+  let cout = b.checkout ? parseDay(b.checkout) : (cin && n > 0 ? addDays(cin, n) : null);
+  if(!cin || !cout) return {ok:false, error:'Please check the check-in and check-out dates.'};
+  if(cout < cin) return {ok:false, error:'The check-out date is before the check-in date.'};
+  if(cout.getTime() === cin.getTime()) cout = addDays(cin, 1);
+  if(cin < todayLocal()) return {ok:false, error:'The check-in date has already passed.'};
+  const nights = Math.round((cout - cin) / 86400000);
+  if(nights > 30) return {ok:false, error:'A booking can be 30 nights at most. Please check the dates.'};
+  try{
+    if(!(await checkAvailability(cin, cout, true))) return {ok:false, error:'Sorry, these dates are already booked. Please choose other dates.'};
+  }catch(e){ console.log('BOOKING CHECK ERROR ' + apiErr(e)); return {ok:false, error:'Could not verify availability right now. Please try again in a few minutes.'}; }
+  const d = {name: oneLine(b.name || 'Guest', 80), phone: String(b.phone || '').slice(0, 30), utr: String(b.utr || '').slice(0, 60), guests: String(b.guests || '').slice(0, 300),
+    total: money(b.total), advance: money(b.advance), breakfast: String(b.breakfast || '').slice(0, 10), notes: String(b.notes || '').slice(0, 1000), source: String(b.source || '').slice(0, 40), cin: cin, cout: cout, nights: nights};
+  d.id = await createBookingRow({Name: d.name, Phone: d.phone, Checkin: toISO(cin), Checkout: toISO(cout), Nights: nights, Status: status, UTR: d.utr},
+    {Guests: d.guests, Total: d.total, Advance: d.advance, Breakfast: d.breakfast, Notes: d.notes, Source: d.source});
+  _bookingsCache = {at: 0, records: null};
+  return {ok:true, d: d};
+}
+function bookingLine(d){
+  return d.name + ' | ' + d.phone + ' | ' + fmt(d.cin) + ' to ' + fmt(d.cout) + ' (' + d.nights + (d.nights === 1 ? ' night)' : ' nights)')
+    + (d.guests ? ' | ' + oneLine(d.guests, 250) : '') + (d.total ? ' | Total Rs ' + d.total : '') + (d.advance ? ' | Advance Rs ' + d.advance : '') + (d.utr ? ' | UTR ' + d.utr : '')
+    + (d.notes && d.guests.indexOf(d.notes) === -1 ? ' | Notes: ' + oneLine(d.notes, 200) : '');
+}
+// The booking form is open to everyone, so the number of "we received your booking" messages per day is limited.
+let _guestSends = {day: '', total: 0, per: {}};
+async function confirmToGuest(d){
+  const to = normalPhone(d.phone);
+  if(!to){ console.log('GUEST CONFIRMATION SKIPPED: phone number not usable'); return; }
+  const day = toISO(todayLocal());
+  if(_guestSends.day !== day) _guestSends = {day: day, total: 0, per: {}};
+  if(_guestSends.total >= 40 || (_guestSends.per[to] || 0) >= 2){ console.log('GUEST CONFIRMATION SKIPPED: daily limit'); return; }
+  _guestSends.total++; _guestSends.per[to] = (_guestSends.per[to] || 0) + 1;
+  // Only letters from the name go out, so nobody can send links or adverts through the form.
+  const name = (d.name.replace(/[^\p{L}\p{M} ]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 30)) || 'Guest';
+  const body = 'Hello ' + name + ', we received your booking request at Pachapp Pool Villa.\n\nCheck-in: ' + fmt(d.cin) + ', ' + CHECKIN + '\nCheck-out: ' + fmt(d.cout) + ', ' + CHECKOUT + '\n\nWe will check the advance payment and then confirm your stay. For help, call caretaker ' + CARETAKER_NAME + ' at ' + CARETAKER_PHONE + '.';
+  if(canSendText(to)){ try{ await sendText(to, body); return; }catch(e){ console.log('GUEST CONFIRMATION TEXT FAILED ' + apiErr(e)); } }
+  await notify(to, body, GUEST_TEMPLATE, GUEST_TEMPLATE_LANG, [name, fmt(d.cin), fmt(d.cout)]);
+}
+
+// API - Booking form save to Airtable, then alert the owner and the caretaker, and tell the guest
 app.post('/api/bookings', async (req,res)=>{
   try{
     const b = req.body || {};
-    const checkin = b.checkin || b.date || b.Checkin || '';
-    const checkout = b.checkout || b.Checkout || '';
-    const name = b.name || b.guestName || 'Guest';
-    const phone = b.phone || '';
-    const utr = b.utr || '';
-    if(!checkin || !checkout){ return res.json({ok:false, error:'Missing checkin/checkout'}); }
-    const cin = new Date(checkin);
-    const cout = new Date(checkout);
-    const nights = Math.round((cout - cin)/86400000) || 1;
-    const token = process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY;
-    const baseId = process.env.AIRTABLE_BASE_ID;
-    const table = process.env.AIRTABLE_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Bookings';
-    if(!token || !baseId){ return res.json({ok:false, error:'Airtable not configured'}); }
-    try{
-      const stillFree = await checkAvailability(cin, cout, true);
-      if(!stillFree){ return res.json({ok:false, error:'Sorry, these dates have just been booked. Please choose other dates.'}); }
-    }catch(e){ console.log('BOOKING CHECK ERROR ' + e.message); return res.json({ok:false, error:'Could not verify availability right now. Please try again in a few minutes.'}); }
-    const r = await MYHTTP.post('https://api.airtable.com/v0/' + baseId + '/' + table, {records:[{fields:{Name: name, Phone: phone, Checkin: String(checkin).slice(0,10), Checkout: String(checkout).slice(0,10), Nights: nights, Status: 'Pending - Waiting for Verification', UTR: utr}}]}, {headers:{Authorization:'Bearer '+token, 'Content-Type':'application/json'}});
-    _bookingsCache = {at: 0, records: null};
-    return res.json({ok:true, id: r.data.id});
-  }catch(e){ console.log('AIRTABLE BOOKING ERROR ' + e.message); return res.json({ok:false, error: e.message}); }
+    if(!AIRTABLE_TOKEN) return res.json({ok:false, error:'Airtable not configured'});
+    if(!(b.checkin || b.date || b.Checkin) || !(b.checkout || b.Checkout)) return res.json({ok:false, error:'Missing checkin/checkout'});
+    const guests = b.guests || (b.pax ? b.pax + ' guests' + (b.couples ? ' (couples)' : '') : '');
+    const out = await oneAtATime(function(){ return saveBooking({checkin: b.checkin || b.date || b.Checkin, checkout: b.checkout || b.Checkout, name: b.name || b.guestName, phone: b.phone, utr: b.utr, guests: guests, total: b.total, advance: b.advance, breakfast: b.breakfast, notes: b.notes, source: b.source || 'Form'}, 'Pending - Waiting for Verification'); });
+    if(!out.ok) return res.json(out);
+    res.json({ok:true, id: out.d.id});
+    alertPeople([OWNER_PHONE, ALERT_PHONE], 'New booking request, payment not checked yet | ' + bookingLine(out.d)).catch(function(e){ console.log('BOOKING ALERT ERROR ' + apiErr(e)); });
+    confirmToGuest(out.d).catch(function(e){ console.log('GUEST CONFIRMATION ERROR ' + apiErr(e)); });
+  }catch(e){ console.log('AIRTABLE BOOKING ERROR ' + apiErr(e)); if(!res.headersSent) return res.json({ok:false, error:'The booking could not be saved. Please try again in a few minutes.'}); }
 });
-app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - CLEAN - Guest DM Only'); });
 
-// STEP 5C DONE - CLEAN FILE COMPLETE
+// ----- Owner page: /owner -----
+// Off until OWNER_PASSWORD (8 or more characters) is set in Render. Nothing here can delete a booking.
+const OWNER_PASSWORD = process.env.OWNER_PASSWORD || '';
+const _tries = {hour: 0, all: 0, per: {}};
+function ownerOnly(req, res, next){
+  res.header('Cache-Control', 'no-store');
+  if(OWNER_PASSWORD.length < 8) return res.status(503).json({ok:false, error:'This page is not switched on yet.'});
+  const hour = Math.floor(Date.now() / 3600000);
+  if(_tries.hour !== hour){ _tries.hour = hour; _tries.all = 0; _tries.per = {}; }
+  const ip = String(req.headers['x-forwarded-for'] || req.ip);
+  if(_tries.all >= 100 || (_tries.per[ip] || 0) >= 8) return res.status(429).json({ok:false, error:'Too many wrong tries. Please wait one hour.'});
+  let sent = ''; try{ sent = decodeURIComponent(String(req.headers['x-owner-password'] || '')); }catch(e){}
+  const h = function(x){ return crypto.createHash('sha256').update(String(x)).digest(); };
+  if(!crypto.timingSafeEqual(h(sent), h(OWNER_PASSWORD))){
+    _tries.all++; _tries.per[ip] = (_tries.per[ip] || 0) + 1;
+    return res.status(401).json({ok:false, error:'Wrong password.'});
+  }
+  next();
+}
+app.get('/owner', (req,res)=>{ res.header('X-Robots-Tag', 'noindex'); res.sendFile(path.join(__dirname, 'owner.html')); });
+app.post('/api/owner/list', ownerOnly, async (req,res)=>{
+  try{
+    const records = await fetchAllBookings(true);
+    const today = todayLocal();
+    const waiting = new Set(uncheckedPayments(records).map(function(r){ return r.id; }));
+    // Airbnb repeats dates it took from our own calendar link. Those are not listed twice.
+    const own = new Set(records.filter(function(r){ return !r.airbnb; }).map(function(r){ const b = bookingDates(r.fields || {}); return b ? +b.eIn + '|' + +b.eOut : ''; }));
+    const bookings = records.filter(function(r){ return !r.airbnb || !own.has(+parseDay(r.fields.Checkin) + '|' + +parseDay(r.fields.Checkout)); }).map(function(r){ return {r: r, b: bookingDates(r.fields || {})}; })
+      .filter(function(x){ return x.b && x.b.eOut >= today; }).sort(function(a, b){ return a.b.eIn - b.b.eIn; })
+      .map(function(x){ const f = x.r.fields; return {id: x.r.id, name: String(f.Name || 'No name'), phone: String(f.Phone || ''), from: fmt(x.b.eIn), to: fmt(x.b.eOut), nights: Math.round((x.b.eOut - x.b.eIn) / 86400000), guests: String(f.Guests || ''), notes: String(f.Notes || ''), total: money(f.Total), advance: money(f.Advance), utr: String(f.UTR || ''), status: String(f.Status || ''), unchecked: waiting.has(x.r.id)}; });
+    return res.json({ok:true, bookings: bookings, problems: badRows(records).concat(airbnbClashes(records)), airbnbError: _airbnb.error ? 'Airbnb calendar did not answer. Hearty is using ' + (_airbnb.okAt ? 'an older copy.' : 'Airtable only.') : '', missingColumns: Array.from(missingColumns), ownerPhoneSet: !!OWNER_PHONE});
+  }catch(e){ console.log('OWNER LIST ERROR ' + apiErr(e)); return res.json({ok:false, error:'Airtable did not answer. Please try again.'}); }
+});
+app.post('/api/owner/add', ownerOnly, async (req,res)=>{
+  try{
+    const b = req.body || {};
+    const n = parseInt(b.nights, 10);
+    if(!String(b.name || '').trim()) return res.json({ok:false, error:'Please enter the guest name.'});
+    if(!(n >= 1 && n <= 30)) return res.json({ok:false, error:'Nights must be 1 to 30.'});
+    const out = await oneAtATime(function(){ return saveBooking({checkin: b.checkin, nights: n, name: b.name, phone: b.phone, guests: b.guests, total: b.total, advance: b.advance, notes: b.notes, source: 'Owner page'}, 'Confirmed'); });
+    if(!out.ok) return res.json(out);
+    res.json({ok:true, from: fmt(out.d.cin), to: fmt(out.d.cout)});
+    alertPeople([ALERT_PHONE], 'New booking added by the owner | ' + bookingLine(out.d)).catch(function(e){ console.log('BOOKING ALERT ERROR ' + apiErr(e)); });
+  }catch(e){ console.log('OWNER ADD ERROR ' + apiErr(e)); if(!res.headersSent) return res.json({ok:false, error:'The booking could not be saved. Please try again.'}); }
+});
+app.post('/api/owner/paid', ownerOnly, async (req,res)=>{
+  try{
+    const id = String((req.body || {}).id || '');
+    const row = uncheckedPayments(await fetchAllBookings(true)).find(function(r){ return r.id === id; });
+    if(!row) return res.json({ok:false, error:'This booking is not waiting for a payment check.'});
+    await MYHTTP.patch(tableUrl() + '/' + id, {fields:{Status:'Confirmed'}, typecast: true}, airtableHeaders());
+    _bookingsCache = {at: 0, records: null};
+    return res.json({ok:true});
+  }catch(e){ console.log('OWNER PAID ERROR ' + apiErr(e)); return res.json({ok:false, error:'Could not save. Please try again.'}); }
+});
+
+// ----- Every 30 minutes: warn the owner about wrong dates. Once a day after 9 AM (India): payments not checked yet. -----
+const _warned = new Set();
+let _lastReminder = '';
+let _airbnbWarnedAt = 0;
+const _startedAt = Date.now();
+async function ownerCheck(now){
+  try{
+    const records = await fetchAllBookings(true);
+    const bad = badRows(records).concat(airbnbClashes(records)).filter(function(x){ return !_warned.has(x.id + '|' + x.problem); });
+    if(bad.length){
+      bad.forEach(function(x){ _warned.add(x.id + '|' + x.problem); });
+      const list = bad.slice(0, 5).map(function(x){ return x.name + ': ' + x.problem; }).join(' | ');
+      console.log('BAD BOOKING ROWS: ' + list);
+      await alertPeople([OWNER_PHONE], 'Please check these bookings in Airtable | ' + list);
+    }
+    if(_airbnb.error && Date.now() - Math.max(_airbnb.okAt, _airbnbWarnedAt, _startedAt) > 6*3600*1000){
+      _airbnbWarnedAt = Date.now();
+      await alertPeople([OWNER_PHONE], 'The Airbnb calendar has not answered for some hours. Please check Airbnb for new bookings before you confirm a date.');
+    }
+    const hour = parseInt(new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Kolkata', hour:'2-digit', hour12:false}).format(now || new Date()), 10);
+    const day = toISO(todayLocal());
+    if(hour === 9 && _lastReminder !== day){
+      _lastReminder = day;
+      const wait = uncheckedPayments(records);
+      if(wait.length){
+        const list = wait.slice(0, 8).map(function(r){ return oneLine(r.fields.Name || 'Guest', 40) + ', ' + fmt(bookingDates(r.fields).eIn) + ', UTR ' + oneLine(r.fields.UTR, 40); }).join(' | ');
+        console.log('PAYMENTS NOT CHECKED: ' + wait.length);
+        await alertPeople([OWNER_PHONE], wait.length + (wait.length === 1 ? ' payment is' : ' payments are') + ' not checked yet | ' + list);
+      }
+    }
+  }catch(e){ console.log('OWNER CHECK ERROR ' + apiErr(e)); }
+}
 
 // ===== SEND GUARD (v8) - tourist link + reply in the guest's language =====
 const _oldSendText = sendText;
@@ -954,3 +1291,11 @@ sendText = async function(to, msg){
   if(memory[to] && memory[to]._t0) console.log('TIMING reply ready ' + (Date.now() - memory[to]._t0) + ' ms after the guest message arrived');
   return _guardedSend(to, msg);
 };
+
+// ===== START =====
+if(require.main === module){
+  app.listen(PORT, ()=>{ console.log('Pachapp AI Live on ' + PORT + ' - ' + VERSION + ' - Guest DM Only'); });
+  setTimeout(ownerCheck, 60000);
+  setInterval(ownerCheck, 30*60000);
+}
+module.exports = {app, parseDates, parseDay, toISO, bookingDates, badRows, uncheckedPayments, detectGuest, normalPhone, summariseWeather, isTimeQuestion, isWeatherQuestion, ownerCheck, todayLocal, addDays, _reset: function(){ _bookingsCache = {at: 0, records: null}; _airbnb.at = 0; }, parseIcal};

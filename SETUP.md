@@ -1,0 +1,57 @@
+# Hearty v9.0: settings
+
+Hearty works without any of these. Each one switches on one more thing.
+Do them one at a time. Render settings are in: Render > pachapp-ai-1 > Environment.
+
+## 1. Owner phone (Render)
+`OWNER_PHONE` = the owner's WhatsApp number, digits only with country code, e.g. 9198XXXXXXXX.
+Switches on: new booking alerts, wrong date warnings and the 9 AM payment reminder for the owner.
+
+## 2. Owner page (Render)
+`OWNER_PASSWORD` = a password of 8 or more characters. Do not share it in chat.
+Then open https://pachapp-ai-1.onrender.com/owner
+
+## 3. Airtable columns (Bookings table)
+Add: `Guests` (long text), `Total` (number), `Advance` (number), `Breakfast` (single line text), `Notes` (long text), `Source` (single line text).
+If one is missing, the booking is still saved, only without that detail.
+
+## 4. WhatsApp templates (Meta > WhatsApp Manager > Message templates)
+WhatsApp delivers normal text only to someone who wrote to Hearty in the last 24 hours. For everyone else an approved template is needed.
+Category: Utility. Language: English (code `en`).
+
+**hearty_alert** (for the owner and the caretaker)
+
+> Hearty alert from Pachapp Pool Villa. Details: {{1}} Please check this and contact the guest if needed.
+
+Sample for {{1}}: New booking request | Anu | 919800000000 | 10 Jan 2027 to 12 Jan 2027
+
+**booking_received** (for the guest)
+
+> Hello {{1}}, we received your booking request at Pachapp Pool Villa, Wayanad. Your check-in date is {{2}} and your check-out date is {{3}}. We will check the advance payment and then confirm your stay. For help, call our caretaker Sreejith at +91 89436 66911.
+
+Samples: Anu / 10 Jan 2027 / 12 Jan 2027
+
+When Meta approves them, add in Render:
+`ALERT_TEMPLATE` = hearty_alert
+`GUEST_TEMPLATE` = booking_received
+
+If Meta shows the language as English (US), also add `ALERT_TEMPLATE_LANG` = en_US and `GUEST_TEMPLATE_LANG` = en_US.
+
+## 5. Airbnb calendar (both ways)
+**Airbnb to Hearty.** In Airbnb, open the listing's calendar, choose to connect to another website, and copy Airbnb's calendar link. In Render add `AIRBNB_ICAL_URL` = that link. The link is private: do not put it in GitHub. For more than one listing, separate the links with a comma.
+
+**Hearty to Airbnb.** On the same Airbnb screen, import this link:
+https://pachapp-ai-1.onrender.com/pachapp-calendar.ics
+It works only after v9.0 is live. It holds only booked dates, no names or phone numbers.
+
+Hearty looks at Airbnb about every 15 minutes, and again when someone books. Airbnb looks at Hearty only every few hours, so a double booking is still possible in between. Bookings waiting for a payment check also close the dates on Airbnb. Set Status to `Cancelled` in Airtable to open them again.
+
+## 6. Optional
+`YOUTUBE_ALBUM_LINK` = another YouTube link for the music albums.
+`ALERT_PHONE` = another caretaker number (now Sreejith, 918943666911).
+
+## Which version is live?
+Open https://pachapp-ai-1.onrender.com/ . It should end with v9.0.
+
+## For developers
+`npm test` runs all checks without internet. The Dockerfile starts `pachapp-ai-clean.js`; `render.yaml` still names the old `pachapp-ai-cloud.js` and was left as it is. Old backup copies are in `old/`.
