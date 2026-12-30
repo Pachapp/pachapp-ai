@@ -135,7 +135,7 @@ test('owner is warned once about wrong dates and at 9 AM about payments', async 
 test('program files are not public', async () => {
   for(const p of ['/pachapp-ai-clean.js', '/package.json', '/old/pachapp-ai-clean.js-BACKUP']) assert.equal((await fetch(base + p)).status, 404, p);
   for(const p of ['/booking-form.html', '/booking-form-agent.html', '/qr.png', '/owner']) assert.equal((await fetch(base + p)).status, 200, p);
-  assert.match(await (await fetch(base + '/')).text(), /v9\.4/);
+  assert.match(await (await fetch(base + '/')).text(), /v9\.\d/);
 });
 const ev = (a, b, name) => 'BEGIN:VEVENT\r\nDTEND;VALUE=DATE:' + day(b).replace(/-/g, '') + '\r\nDTSTART;VALUE=DATE:' + day(a).replace(/-/g, '') + '\r\nUID:abc\r\n @airbnb.com\r\nSUMMARY:' + name + '\r\nEND:VEVENT\r\n';
 const free = async (a, b) => { H._reset(); return (await (await fetch(base + '/api/check-availability?checkin=' + day(a) + '&checkout=' + day(b))).json()).available; };
@@ -198,4 +198,26 @@ test('expense form link goes to the caretaker once a night at 10:30 PM India tim
   const real = axios.post; axios.post = async (u, b) => { if(b.type === 'template') throw fail(400, {code: 132001, message: 'no template'}); return real(u, b); };
   try{ await H.expenseReminder(at('07T22:30')); } finally { axios.post = real; }
   assert.equal(mails.length, 1); assert.match(mails[0].subject, /not sent to Sreejith/); assert.ok(!JSON.stringify(mails[0]).includes('abcdef123456')); reset();
+});
+const FAKE = 'QR കോഡ് ഇവിടെ ![UPI](https://api.qrserver.com/v1/create-qr-code/?data=upi://pay?pa=pachapp@upi&pn=Pachapp) +91 99619 17169';
+test('payment questions never reach the AI', async () => {
+  reset(); aiSays = FAKE; let n = 0;
+  for(const q of ['ക്യുആർ കോഡ് അയക്കാമോ?', 'UPI വഴി പേ ചെയ്യാമോ, QR തരുമോ', 'പേയ്മെന്റ് എങ്ങനെയാണ്?', 'അഡ്വാൻസ് എങ്ങനെ അടയ്ക്കണം', 'GPay number tharumo', 'send your upi id', 'QR code please', 'how can I pay', 'share bank account details']){
+    const out = await say('9715000001' + (10 + n++), q); assert.equal(out.length, 1, q); assert.match(out[0], /booking-form\.html/, q); assert.doesNotMatch(out[0], /qrserver|pachapp@upi/, q);
+    assert.ok(!aiCalls.some(c => /You are Hearty/.test(c.messages[0].content)), q);
+  }
+});
+test('an invented UPI ID, QR, link or number is never sent, whatever the guest asks', async () => {
+  reset(); let n = 0;
+  for(const bad of [FAKE, 'Pay to pachapp@upi', 'pachapp @ ybl', 'Send money to 98470 12345', 'Call +91-98470-12345', 'വിളിക്കൂ ൯൮൪൭൦൧൨൩൪൫', 'See https://pachapp.green.evil.com/pay', 'See http://pachapp.green', 'Visit pachapp-villa.com', 'mail us at stay@pachapp.green', 'Account 123456789012', 'wa.me/919847012345']){
+    aiSays = bad; const out = (await say('9715000002' + (10 + n++), 'tell me something nice about your garden and the birds')).join(' ');
+    assert.ok(out.length > 0, bad); assert.ok(!out.includes(bad), bad); assert.doesNotMatch(out, /qrserver|@|evil|98470|villa\.com|123456789012/, bad);
+    assert.notEqual(H.unsafeContact(bad), '', bad);
+  }
+  aiSays = FAKE; assert.doesNotMatch((await say('971500000250', 'നമസ്കാരം, പൂന്തോട്ടം ഉണ്ടോ?')).join(' '), /qrserver|@upi/);
+});
+test('our own texts, links, numbers, prices and dates pass the check', async () => {
+  for(const ok of ['Call Sreejith at +91 89436 66911', 'WhatsApp +919961917169', '99619 17169', 'Form: https://pachapp-ai-1.onrender.com/booking-form.html', 'See www.pachapp.green or https://pachapp.green/here-around/', '20/12/2026 to 22-12-2026', '2026-12-31 to 2027-01-01', 'Rs 6400 - 8000 - 9600', 'Rs 6400/8000/9600 for 8 people', 'Check-in 2 PM, check-out 12 PM.Pool 7 AM']) assert.equal(H.unsafeContact(ok), '', ok);
+  reset(); aiSays = 'We have a lovely garden.'; let n = 0;
+  for(const q of ['what facilities', 'more photos', 'tourist places', 'which album', 'help', 'price', 'pickup', 'what makes pachapp special', 'calendar', 'do you have a garden there']) assert.ok(!(await say('9715000003' + (10 + n++), q)).some(x => /^For this, please call/.test(x)), q);
 });

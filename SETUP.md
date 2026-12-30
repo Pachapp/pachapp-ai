@@ -1,4 +1,4 @@
-# Hearty v9.4: settings
+# Hearty v9.6: settings
 
 Hearty works without any of these. Each one switches on one more thing.
 Do them one at a time. Render settings are in: Render > pachapp-ai-1 > Environment.
@@ -62,7 +62,7 @@ Hearty looks at Airbnb about every 15 minutes, and again when someone books. Air
 `ALERT_PHONE` = another caretaker number (now Sreejith, 918943666911).
 
 ## Which version is live?
-Open https://pachapp-ai-1.onrender.com/ . It should end with v9.4.
+Open https://pachapp-ai-1.onrender.com/ . It should end with the version named at the top of this page.
 
 ## For developers
 `npm test` runs all checks without internet. The Dockerfile starts `pachapp-ai-clean.js`; `render.yaml` still names the old `pachapp-ai-cloud.js` and was left as it is. Old backup copies are in `old/`.
