@@ -2,7 +2,7 @@
 process.env.AIRTABLE_TOKEN = 'x'; process.env.WHATSAPP_TOKEN = 'x'; process.env.PHONE_NUMBER_ID = '1';
 process.env.GROQ_API_KEY = 'x'; process.env.AIRBNB_ICAL_URL = 'https://airbnb.test/full.ics'; process.env.AIRBNB_ROOMS_ICAL_URL = 'https://airbnb.test/2.ics, https://airbnb.test/3.ics'; process.env.OWNER_PHONE = '910000000001'; process.env.OWNER_PASSWORD = 'test password'; process.env.ALERT_PHONE = '910000000002';
 process.env.ALERT_TEMPLATE = 'hearty_alert'; process.env.GUEST_TEMPLATE = 'booking_received';
-process.env.OWNER_EMAIL = 'owner@example.com'; process.env.GMAIL_APP_PASSWORD = 'abcd efgh ijkl mnop';
+process.env.EXPENSE_KEY = 'abcdef123456'; process.env.OWNER_EMAIL = 'owner@example.com'; process.env.GMAIL_APP_PASSWORD = 'abcd efgh ijkl mnop';
 const nodemailer = require('nodemailer'); let mails = [], mailDown = false, mailAuth = null;
 nodemailer.createTransport = o => { mailAuth = o.auth; return {sendMail: async m => { if(mailDown) throw new Error('mail down'); mails.push(m); }, verify: async () => true}; };
 const test = require('node:test'); const assert = require('node:assert'); const axios = require('axios');
@@ -135,7 +135,7 @@ test('owner is warned once about wrong dates and at 9 AM about payments', async 
 test('program files are not public', async () => {
   for(const p of ['/pachapp-ai-clean.js', '/package.json', '/old/pachapp-ai-clean.js-BACKUP']) assert.equal((await fetch(base + p)).status, 404, p);
   for(const p of ['/booking-form.html', '/booking-form-agent.html', '/qr.png', '/owner']) assert.equal((await fetch(base + p)).status, 200, p);
-  assert.match(await (await fetch(base + '/')).text(), /v9\.2/);
+  assert.match(await (await fetch(base + '/')).text(), /v9\.3/);
 });
 const ev = (a, b, name) => 'BEGIN:VEVENT\r\nDTEND;VALUE=DATE:' + day(b).replace(/-/g, '') + '\r\nDTSTART;VALUE=DATE:' + day(a).replace(/-/g, '') + '\r\nUID:abc\r\n @airbnb.com\r\nSUMMARY:' + name + '\r\nEND:VEVENT\r\n';
 const free = async (a, b) => { H._reset(); return (await (await fetch(base + '/api/check-availability?checkin=' + day(a) + '&checkout=' + day(b))).json()).available; };
@@ -172,4 +172,18 @@ test('owner gets the booking by email, with a link to the guest', async () => {
 test('a mail failure does not stop the booking or the WhatsApp alerts', async () => {
   reset(); mailDown = true; assert.equal((await post('/api/bookings', form())).j.ok, true); await settle();
   assert.equal(saved.length, 1); assert.ok(sent.some(x => x.to === '910000000002')); mailDown = false;
+});
+
+test('expense form: maintenance entries are added up and saved once', async () => {
+  reset(); const k = {'x-expense-key': 'abcdef123456'};
+  const b = {id: 'one', date: day(0), Petrol: 350, KSEB: 0, OD: '500', maintenance: [{what: 'Tap repair', amount: 450}, {what: 'Bulb', amount: 120}, {what: '', amount: 0}]};
+  assert.equal((await post('/api/expenses', b, {'x-expense-key': 'wrong'})).status, 401); assert.equal(saved.length, 0);
+  assert.deepEqual((await post('/api/expenses', b, k)).j, {ok: true, total: 1420});
+  assert.deepEqual(saved[0], {Date: day(0), Petrol: 350, OD: 500, Maintenance: 570, 'Maintenance details': 'Tap repair: 450\nBulb: 120'});
+  assert.equal((await post('/api/expenses', b, k)).j.ok, true); assert.equal(saved.length, 1);
+  for(const x of [{date: day(1)}, {date: ''}, {date: day(-90)}, {Petrol: -5, OD: 0, maintenance: []}]) assert.equal((await post('/api/expenses', Object.assign({}, b, {id: 'two'}, x), k)).j.ok, false);
+  assert.equal(saved.length, 1);
+  columns = ['Date', 'Petrol', 'OD', 'Maintenance'];
+  assert.equal((await post('/api/expenses', Object.assign({}, b, {id: 'three'}), k)).j.ok, true); assert.equal(saved[1].Maintenance, 570);
+  assert.equal((await fetch(base + '/expenses')).status, 200); reset();
 });

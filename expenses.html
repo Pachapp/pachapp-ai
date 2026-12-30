@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Pachapp expenses</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Noto+Sans+Malayalam&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#F6F7F1;color:#1B2B1C;font:17px/1.4 Figtree,"Noto Sans Malayalam",system-ui,-apple-system,Roboto,sans-serif}
+main{max-width:480px;margin:0 auto;min-height:100vh;padding-bottom:150px}
+header{height:138px;padding:18px 22px;color:#fff;background:linear-gradient(90deg,#10240fe0,#10240f66),#24401a url(expenses-top.jpg) center/cover;display:flex;flex-direction:column;justify-content:space-between}
+header img{height:46px;align-self:flex-start}
+h1{font-size:25px;line-height:1.1}
+.date{display:flex;justify-content:space-between;align-items:center;position:relative;padding:10px 22px;min-height:50px;background:#E8EDDD;font-size:18px;font-weight:600}
+.date span{font-size:15px;color:#4C6416;text-decoration:underline;text-underline-offset:3px}
+.date input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+.date input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.date:focus-within{outline:3px solid #8FAE4A;outline-offset:-3px}
+.r{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:67px;margin:0 22px;border-top:1px solid #DEE3D3}
+.r:first-child{border:0}
+.r label b,.r .n b{display:block;font-size:18px;font-weight:600;line-height:1.25}
+.r small{font-size:14px;color:#5A6B55}
+.b{width:128px;height:46px;flex:none;border:1.5px solid #A9B59A;border-radius:10px;background:#fff;display:flex;align-items:center;padding:0 12px;color:#5F6E58}
+.b:focus-within{border:2.5px solid #5B7A1A;padding:0 11px}
+.b input,.b output{flex:1;min-width:0;width:100%;border:0;outline:0;background:none;font:600 20px Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#1B2B1C;text-align:right}
+.b.sum{background:#E8EDDD;border-color:#E8EDDD}
+.items{margin:0 22px 14px;padding:12px;border-radius:12px;background:#E8EDDD}
+.it{display:flex;gap:8px;margin-bottom:8px}
+.it .w{flex:1;min-width:0;height:46px;border:1.5px solid #A9B59A;border-radius:10px;background:#fff;padding:0 12px;font:500 17px Figtree,"Noto Sans Malayalam",system-ui,sans-serif;color:inherit}
+.it .w:focus{outline:0;border:2.5px solid #5B7A1A;padding:0 11px}
+.it .b{width:104px;padding:0 10px}
+.x{width:36px;height:46px;flex:none;border:0;background:none;color:#5A6B55;font-size:24px;line-height:1;cursor:pointer}
+.add{width:100%;height:46px;border:1.5px dashed #5B7A1A;border-radius:10px;background:none;color:#2F4A12;font:600 17px Figtree,system-ui,sans-serif;cursor:pointer}
+footer{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #D3DAC6}
+footer div{max-width:480px;margin:0 auto;padding:12px 22px calc(16px + env(safe-area-inset-bottom))}
+.t{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;margin:0 0 10px;padding:0}
+.t strong{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.go{width:100%;height:54px;border:0;border-radius:12px;background:#2F4A12;color:#fff;font:700 19px Figtree,system-ui,sans-serif;cursor:pointer}
+.go:disabled{opacity:.55}
+.again{width:100%;height:54px;border:1.5px solid #5B7A1A;border-radius:12px;background:none;color:#2F4A12;font:700 18px Figtree,system-ui,sans-serif;margin-top:18px;cursor:pointer}
+button:focus-visible{outline:3px solid #8FAE4A;outline-offset:2px}
+#msg{color:#A32A1B;font-weight:600;font-size:16px}#msg:not(:empty){margin-bottom:10px}
+#done{padding:44px 26px}
+#done svg{width:66px;height:66px;border-radius:50%;background:#5B7A1A;padding:16px;margin-bottom:20px}
+h2{font-size:29px;line-height:1.2}#done p{color:#4B5C46;margin-top:8px}
+dl{margin-top:24px;border-top:1px solid #D3DAC6}dl div{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-bottom:1px solid #DEE3D3;font-size:18px}
+dl dd{margin:0;font-variant-numeric:tabular-nums}dl .s{font-size:16px;color:#4B5C46;padding-left:16px}dl .all{font-weight:800;font-size:21px;border:0}
+[hidden]{display:none!important}
+</style></head><body><main>
+<header><img src="logo-white.png" alt="Pachapp"><h1>Today's expenses</h1></header>
+<form id="form" novalidate>
+<label class="date"><b id="day"></b><span>Change</span><input id="date" type="date" aria-label="Date"></label>
+<div id="rows"></div>
+<footer><div><p id="msg" role="alert"></p><p class="t">Total<strong id="total">₹0</strong></p><button class="go" id="save">Save</button></div></footer>
+</form>
+<section id="done" hidden><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+<h2>Saved. Thank you, Sreejith.</h2><p id="doneDay"></p><dl id="list"></dl><button class="again" id="again">Add something I forgot</button></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),key=decodeURIComponent(location.hash.slice(1));
+const ROWS=[['KSEB','കറന്റ് ബിൽ'],['Petrol','പെട്രോൾ'],['Pool','പൂൾ'],['Grocery','പലചരക്ക്'],['Veg','പച്ചക്കറി'],['Maintenance','അറ്റകുറ്റപ്പണി'],['OD','ശമ്പള അഡ്വാൻസ്']];
+const el=(t,p,...k)=>{const e=Object.assign(document.createElement(t),p||{});e.append(...k);return e};
+const num=i=>{i.value=i.value.replace(/\D/g,'').slice(0,7);return Number(i.value)||0};
+const rs=n=>'₹'+n.toLocaleString('en-IN');
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date());
+const nice=d=>new Date(d+'T12:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'long',year:'numeric'});
+const box=(id,label)=>el('span',{className:'b'},'₹',el('input',{id:id||'',type:'text',inputMode:'numeric',autocomplete:'off',ariaLabel:label}));
+let sum,items,sendId;
+function addItem(focus){
+  const w=el('input',{className:'w',placeholder:'What for?',maxLength:60,ariaLabel:'Maintenance: what for'}),x=el('button',{type:'button',className:'x',textContent:'×',ariaLabel:'Remove this line'});
+  const it=el('div',{className:'it'},w,box('','Maintenance: amount'),x);
+  x.onclick=()=>{it.remove();if(!items.querySelector('.it'))addItem();count()};
+  items.insertBefore(it,items.lastChild);if(focus)w.focus();
+}
+function build(){
+  $('rows').textContent='';sendId=Date.now()+'-'+Math.random().toString(36).slice(2);
+  for(const[n,ml]of ROWS){
+    const name=[el('b',{textContent:n}),el('small',{lang:'ml',textContent:ml})];
+    if(n!=='Maintenance'){$('rows').append(el('div',{className:'r'},el('label',{htmlFor:n},...name),box(n,n)));continue}
+    sum=el('output',{textContent:'0'});
+    const add=el('button',{type:'button',className:'add',textContent:'+ Add another'});add.onclick=()=>addItem(true);
+    items=el('div',{className:'items'},add);
+    $('rows').append(el('div',{className:'r'},el('div',{className:'n'},...name),el('span',{className:'b sum'},'₹',sum)),items);addItem();
+  }
+  $('date').max=today();$('date').value=today();showDay();count();
+}
+function showDay(){if(!$('date').value)$('date').value=today();$('day').textContent=nice($('date').value)}
+const lines=()=>[...items.querySelectorAll('.it')].map(i=>({what:i.querySelector('.w').value.trim(),amount:num(i.querySelector('.b input'))}));
+function count(){
+  const m=lines().reduce((a,l)=>a+l.amount,0);sum.textContent=m.toLocaleString('en-IN');
+  const t=ROWS.reduce((a,[n])=>a+(n==='Maintenance'?m:num($(n))),0);$('total').textContent=rs(t);return t;
+}
+$('date').onchange=showDay;$('rows').oninput=()=>{count();$('msg').textContent=''};
+$('form').onsubmit=async e=>{
+  e.preventDefault();const total=count(),l=lines();
+  if(l.some(x=>x.what&&!x.amount)){$('msg').textContent='Please type the amount for each maintenance entry.';return}
+  if(!total){$('msg').textContent='Please type at least one amount.';return}
+  const body={id:sendId,date:$('date').value,maintenance:l.filter(x=>x.amount)};
+  for(const[n]of ROWS)if(n!=='Maintenance')body[n]=num($(n));
+  $('save').disabled=true;$('save').textContent='Saving…';$('msg').textContent='';let j;
+  try{j=await(await fetch('/api/expenses',{method:'POST',headers:{'Content-Type':'application/json','x-expense-key':encodeURIComponent(key)},body:JSON.stringify(body)})).json()}
+  catch(x){j={ok:false,error:'No connection. Nothing is lost. Please press Save again.'}}
+  $('save').disabled=false;$('save').textContent='Save';
+  if(!j.ok){$('msg').textContent=j.error;return}
+  const L=$('list');L.textContent='';const row=(a,n,c)=>L.append(el('div',{className:c||''},el('dt',{textContent:a}),el('dd',{textContent:rs(n)})));
+  for(const[n]of ROWS){
+    const a=n==='Maintenance'?body.maintenance.reduce((s,x)=>s+x.amount,0):body[n];if(!a)continue;row(n,a);
+    if(n==='Maintenance')body.maintenance.forEach(x=>row(x.what||'No description',x.amount,'s'));
+  }
+  row('Total',total,'all');$('doneDay').textContent=nice(body.date);$('form').hidden=true;$('done').hidden=false;scrollTo(0,0);
+};
+$('again').onclick=()=>{build();$('done').hidden=true;$('form').hidden=false;scrollTo(0,0)};
+build();
+</script></body></html>
