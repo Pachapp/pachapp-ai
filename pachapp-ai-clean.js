@@ -2,7 +2,7 @@ const path = require('path');
 const crypto = require('crypto');
 const MYEXPRESS = require('express');
 const MYHTTP = require('axios');
-const VERSION = 'v9.0';
+const VERSION = 'v9.1';
 const app = MYEXPRESS();
 const PORT = process.env.PORT || 10000;
 app.use(MYEXPRESS.json());
@@ -364,10 +364,15 @@ function uncheckedPayments(records){
   });
 }
 // ===== AIRBNB CALENDAR (v9) =====
-// In: AIRBNB_ICAL_URL in Render = the calendar export link from Airbnb (private; several links: separate with a comma).
+// In (private links, kept in Render only; several links: separate with a comma):
+//   AIRBNB_ICAL_URL       = the full villa listing. Its bookings and the dates closed there by hand both count.
+//   AIRBNB_ROOMS_ICAL_URL = smaller listings of the same villa (2 BHK, 3 BHK). Only real bookings count, because
+//                           the owner closes these on weekends to keep the villa free for full villa guests.
 // Out: /pachapp-calendar.ics = the Airtable bookings for Airbnb to import. Only dates, no names or phone numbers.
 // Airbnb bookings are never sent back to Airbnb, so a cancelled booking frees itself on both sides.
-const AIRBNB_ICAL_URLS = String(process.env.AIRBNB_ICAL_URL || '').split(',').map(function(x){ return x.trim(); }).filter(Boolean);
+function linkList(v){ return String(v || '').split(/[\s,]+/).filter(Boolean); }
+const AIRBNB_FULL = linkList(process.env.AIRBNB_ICAL_URL);
+const AIRBNB_ICAL_URLS = AIRBNB_FULL.concat(linkList(process.env.AIRBNB_ROOMS_ICAL_URL));
 const _airbnb = {at: 0, rows: AIRBNB_ICAL_URLS.map(function(){ return []; }), okAt: 0, error: ''};
 function parseIcal(text, prefix){
   const out = [];
@@ -393,7 +398,7 @@ async function airbnbRows(fresh){
     await Promise.all(AIRBNB_ICAL_URLS.map(async function(url, i){
       try{
         const r = await MYHTTP.get(url, {timeout: 8000, responseType: 'text'});
-        _airbnb.rows[i] = parseIcal(r.data, 'airbnb' + i + '-');
+        _airbnb.rows[i] = parseIcal(r.data, 'airbnb' + i + '-').filter(function(x){ return x.airbnb === 'reserved' || i < AIRBNB_FULL.length; });
       }catch(e){ errors.push(String((e && e.message) || e).slice(0, 120)); }
     }));
     _airbnb.error = errors.join(' | ');
@@ -544,7 +549,7 @@ async function weatherReply(dates){
 let groqReady = false;
 if (GROQ_API_KEY || GEMINI_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
 const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
-console.log('ALERTS: caretaker ' + (ALERT_PHONE ? 'yes' : 'no') + ', owner ' + (OWNER_PHONE ? 'yes' : 'NOT SET') + ' | alert template: ' + (ALERT_TEMPLATE || 'NOT SET') + ' | guest template: ' + (GUEST_TEMPLATE || 'NOT SET') + ' | Airbnb calendar: ' + (AIRBNB_ICAL_URLS.length ? 'on' : 'NOT SET') + ' | owner page: ' + (String(process.env.OWNER_PASSWORD || '').length >= 8 ? 'on' : 'off'));
+console.log('ALERTS: caretaker ' + (ALERT_PHONE ? 'yes' : 'no') + ', owner ' + (OWNER_PHONE ? 'yes' : 'NOT SET') + ' | alert template: ' + (ALERT_TEMPLATE || 'NOT SET') + ' | guest template: ' + (GUEST_TEMPLATE || 'NOT SET') + ' | Airbnb calendar: ' + (AIRBNB_ICAL_URLS.length ? AIRBNB_ICAL_URLS.length + ' links' : 'NOT SET') + ' | owner page: ' + (String(process.env.OWNER_PASSWORD || '').length >= 8 ? 'on' : 'off'));
 console.log('VOICE ENGINE: ' + (STT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_STT_MODEL + '), Groq as backup' : 'groq whisper') + ' | REPLY ENGINE: ' + (CHAT_PROVIDER === 'gemini' && GEMINI_API_KEY ? 'gemini (' + GEMINI_MODEL + '), Groq as backup' : 'groq (' + GROQ_MODEL + ')'));
 const OTHER_SCRIPT = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u0DFF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
 async function grokReply(userText, mem){

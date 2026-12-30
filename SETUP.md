@@ -1,4 +1,4 @@
-# Hearty v9.0: settings
+# Hearty v9.1: settings
 
 Hearty works without any of these. Each one switches on one more thing.
 Do them one at a time. Render settings are in: Render > pachapp-ai-1 > Environment.
@@ -38,11 +38,15 @@ When Meta approves them, add in Render:
 If Meta shows the language as English (US), also add `ALERT_TEMPLATE_LANG` = en_US and `GUEST_TEMPLATE_LANG` = en_US.
 
 ## 5. Airbnb calendar (both ways)
-**Airbnb to Hearty.** In Airbnb, open the listing's calendar, choose to connect to another website, and copy Airbnb's calendar link. In Render add `AIRBNB_ICAL_URL` = that link. The link is private: do not put it in GitHub. For more than one listing, separate the links with a comma.
+**Airbnb to Hearty.** In Airbnb, open the listing's calendar, choose to connect to another website, and copy Airbnb's calendar link. In Render add:
+- `AIRBNB_ICAL_URL` = the link of the full villa (4 BHK). Bookings and dates you closed there both close the villa in Hearty.
+- `AIRBNB_ROOMS_ICAL_URL` = the links of the 2 BHK and 3 BHK listings, with a comma between them. Only real bookings close the villa. Weekends you closed by hand are ignored.
 
-**Hearty to Airbnb.** On the same Airbnb screen, import this link:
+The links are private: do not put them in GitHub.
+
+**Hearty to Airbnb.** On the same Airbnb screen of each listing, import this link:
 https://pachapp-ai-1.onrender.com/pachapp-calendar.ics
-It works only after v9.0 is live. It holds only booked dates, no names or phone numbers.
+It holds only booked dates, no names or phone numbers.
 
 Hearty looks at Airbnb about every 15 minutes, and again when someone books. Airbnb looks at Hearty only every few hours, so a double booking is still possible in between. Bookings waiting for a payment check also close the dates on Airbnb. Set Status to `Cancelled` in Airtable to open them again.
 
@@ -51,7 +55,7 @@ Hearty looks at Airbnb about every 15 minutes, and again when someone books. Air
 `ALERT_PHONE` = another caretaker number (now Sreejith, 918943666911).
 
 ## Which version is live?
-Open https://pachapp-ai-1.onrender.com/ . It should end with v9.0.
+Open https://pachapp-ai-1.onrender.com/ . It should end with v9.1.
 
 ## For developers
 `npm test` runs all checks without internet. The Dockerfile starts `pachapp-ai-clean.js`; `render.yaml` still names the old `pachapp-ai-cloud.js` and was left as it is. Old backup copies are in `old/`.
