@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const MYEXPRESS = require('express');
 const MYHTTP = require('axios');
 const nodemailer = require('nodemailer');
-const VERSION = 'v9.2';
+const VERSION = 'v9.3';
 const app = MYEXPRESS();
 const PORT = process.env.PORT || 10000;
 app.use(MYEXPRESS.json());
@@ -1263,6 +1263,59 @@ app.post('/api/owner/paid', ownerOnly, async (req,res)=>{
     return res.json({ok:true});
   }catch(e){ console.log('OWNER PAID ERROR ' + apiErr(e)); return res.json({ok:false, error:'Could not save. Please try again.'}); }
 });
+
+// ===== EXPENSE FORM (v9.3) - page /expenses, for the caretaker =====
+// Off until EXPENSE_KEY (12 or more letters and numbers) is set in Render. The link is /expenses#KEY.
+// It can only add one row to the Airtable table Expenses. It cannot read, change or delete anything.
+const EXPENSE_KEY = String(process.env.EXPENSE_KEY || '').trim();
+const EXPENSE_FIELDS = ['KSEB', 'Petrol', 'Pool', 'Grocery', 'Veg', 'OD'];
+const _expTries = {hour: 0, n: 0};
+const _expDone = new Map();
+app.get('/expenses', (req,res)=>{ res.header('X-Robots-Tag', 'noindex'); res.sendFile(path.join(__dirname, 'expenses.html')); });
+app.post('/api/expenses', async (req,res)=>{
+  res.header('Cache-Control', 'no-store');
+  if(EXPENSE_KEY.length < 12) return res.status(503).json({ok:false, error:'This page is not switched on yet.'});
+  const hour = Math.floor(Date.now() / 3600000);
+  if(_expTries.hour !== hour){ _expTries.hour = hour; _expTries.n = 0; }
+  let sent = ''; try{ sent = decodeURIComponent(String(req.headers['x-expense-key'] || '')); }catch(e){}
+  const h = function(x){ return crypto.createHash('sha256').update(String(x)).digest(); };
+  if(!crypto.timingSafeEqual(h(sent), h(EXPENSE_KEY))){
+    if(++_expTries.n > 200) return res.status(429).json({ok:false, error:'Please wait one hour and try again.'});
+    return res.status(401).json({ok:false, error:'This link is not correct. Please open the link from the WhatsApp message again.'});
+  }
+  const b = req.body || {}; const id = String(b.id || '').slice(0, 60);
+  try{
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? parseDay(b.date) : null;
+    if(!day || day > todayLocal() || day < addDays(todayLocal(), -60)) return res.json({ok:false, error:'Please check the date.'});
+    const fields = {Date: toISO(day)}; let total = 0;
+    for(const k of EXPENSE_FIELDS){ const n = money(b[k]); if(n){ fields[k] = n; total += n; } }
+    const items = (Array.isArray(b.maintenance) ? b.maintenance : []).slice(0, 30).map(function(x){ return {what: x && x.what ? oneLine(x.what, 60) : 'No description', amount: money(x && x.amount)}; }).filter(function(x){ return x.amount; });
+    if(items.length){
+      fields.Maintenance = items.reduce(function(a, x){ return a + x.amount; }, 0); total += fields.Maintenance;
+      fields['Maintenance details'] = items.map(function(x){ return x.what + ': ' + x.amount; }).join('\n');
+    }
+    if(!total) return res.json({ok:false, error:'Please type at least one amount.'});
+    // The same form sent twice (weak signal, double tap) is saved once.
+    if(!id || !_expDone.has(id)){
+      const job = saveExpense(fields);
+      if(id){ _expDone.set(id, job); if(_expDone.size > 200) _expDone.delete(_expDone.keys().next().value); }
+      try{ await job; }catch(e){ if(id) _expDone.delete(id); throw e; }
+    }else await _expDone.get(id);
+    return res.json({ok:true, total: total});
+  }catch(e){ console.log('EXPENSE SAVE ERROR ' + apiErr(e)); return res.json({ok:false, error:'Could not save. Nothing is lost. Please press Save again.'}); }
+});
+async function saveExpense(fields){
+  const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/Expenses';
+  try{ await MYHTTP.post(url, {records:[{fields: fields}]}, airtableHeaders()); }
+  catch(e){
+    // Without the text column "Maintenance details" the amounts are still saved, only the descriptions are not.
+    if(!(e && e.response && e.response.status === 422 && fields['Maintenance details'] && /Maintenance details/.test(apiErr(e)))) throw e;
+    console.log('EXPENSES: the column "Maintenance details" is missing in Airtable');
+    const less = Object.assign({}, fields); delete less['Maintenance details'];
+    await MYHTTP.post(url, {records:[{fields: less}]}, airtableHeaders());
+  }
+  console.log('EXPENSE SAVED for ' + fields.Date);
+}
 
 // ----- Every 30 minutes: warn the owner about wrong dates. Once a day after 9 AM (India): payments not checked yet. -----
 const _warned = new Set();
