@@ -1,13 +1,13 @@
 // Runs without internet: WhatsApp, Airtable, weather and AI are all replaced by stand-ins.
 process.env.AIRTABLE_TOKEN = 'x'; process.env.WHATSAPP_TOKEN = 'x'; process.env.PHONE_NUMBER_ID = '1';
-process.env.GROQ_API_KEY = 'x'; process.env.AIRBNB_ICAL_URL = 'https://airbnb.test/x.ics'; process.env.OWNER_PHONE = '910000000001'; process.env.OWNER_PASSWORD = 'test password'; process.env.ALERT_PHONE = '910000000002';
+process.env.GROQ_API_KEY = 'x'; process.env.AIRBNB_ICAL_URL = 'https://airbnb.test/full.ics'; process.env.AIRBNB_ROOMS_ICAL_URL = 'https://airbnb.test/2.ics, https://airbnb.test/3.ics'; process.env.OWNER_PHONE = '910000000001'; process.env.OWNER_PASSWORD = 'test password'; process.env.ALERT_PHONE = '910000000002';
 process.env.ALERT_TEMPLATE = 'hearty_alert'; process.env.GUEST_TEMPLATE = 'booking_received';
 const test = require('node:test'); const assert = require('node:assert'); const axios = require('axios');
-let rows = [], sent = [], saved = [], columns = null, aiSays = 'Hello', aiCalls = [], weather = null, patched = [], ical = '', atDown = false;
+let rows = [], sent = [], saved = [], columns = null, aiSays = 'Hello', aiCalls = [], weather = null, patched = [], ical = '', small = '', atDown = false;
 const fail = (status, error) => Object.assign(new Error('http ' + status), {response: {status, data: {error}}});
 axios.get = async (url) => {
   if(url.includes('airtable')){ if(atDown) throw new Error('down'); return {data: {records: rows}}; }
-  if(url.includes('airbnb.test')){ if(ical === null) throw new Error('down'); return {data: 'BEGIN:VCALENDAR\r\n' + ical + 'END:VCALENDAR'}; }
+  if(url.includes('airbnb.test')){ if(ical === null) throw new Error('down'); return {data: 'BEGIN:VCALENDAR\r\n' + (url.includes('full') ? ical : url.includes('/2.') ? small : '') + 'END:VCALENDAR'}; }
   if(url.includes('api.met.no')){ if(!weather) throw new Error('down'); return {headers: {}, data: {properties: {timeseries: weather}}}; }
   throw new Error('unexpected ' + url);
 };
@@ -34,7 +34,7 @@ async function say(from, body){
   await fetch(base + '/webhook', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({entry: [{changes: [{value: {messages: [{id: 'm' + (++mid) + 'xxxxxxxx', from, type: 'text', text: {body}}]}}]}]})});
   await settle(); return sent.filter(x => x.to === from).map(x => x.text ? x.text.body : x.type);
 }
-const reset = () => { rows = []; sent = []; saved = []; columns = null; patched = []; ical = ''; atDown = false; H._reset(); };
+const reset = () => { rows = []; sent = []; saved = []; columns = null; patched = []; ical = ''; small = ''; atDown = false; H._reset(); };
 
 test('two dates without "to" are read correctly', () => {
   const p = t => H.parseDates(t).map(d => (d.getMonth() + 1) + '-' + d.getDate());
@@ -132,7 +132,7 @@ test('owner is warned once about wrong dates and at 9 AM about payments', async 
 test('program files are not public', async () => {
   for(const p of ['/pachapp-ai-clean.js', '/package.json', '/old/pachapp-ai-clean.js-BACKUP']) assert.equal((await fetch(base + p)).status, 404, p);
   for(const p of ['/booking-form.html', '/booking-form-agent.html', '/qr.png', '/owner']) assert.equal((await fetch(base + p)).status, 200, p);
-  assert.match(await (await fetch(base + '/')).text(), /v9\.0/);
+  assert.match(await (await fetch(base + '/')).text(), /v9\.1/);
 });
 const ev = (a, b, name) => 'BEGIN:VEVENT\r\nDTEND;VALUE=DATE:' + day(b).replace(/-/g, '') + '\r\nDTSTART;VALUE=DATE:' + day(a).replace(/-/g, '') + '\r\nUID:abc\r\n @airbnb.com\r\nSUMMARY:' + name + '\r\nEND:VEVENT\r\n';
 const free = async (a, b) => { H._reset(); return (await (await fetch(base + '/api/check-availability?checkin=' + day(a) + '&checkout=' + day(b))).json()).available; };
@@ -155,4 +155,8 @@ test('owner list: Airbnb copies are not repeated, clashes are shown', async () =
   ical = ev(5, 7, 'Airbnb (Not available)') + ev(13, 15, 'Reserved');
   const l = (await post('/api/owner/list', {}, {'x-owner-password': encodeURIComponent('test password')})).j;
   assert.deepEqual(l.bookings.map(b => b.name), ['A', 'B', 'Airbnb booking']); assert.equal(l.problems.length, 1); assert.match(l.problems[0].problem, /double booking/);
+});
+test('smaller Airbnb listings: a real booking closes the villa, a hand-closed weekend does not', async () => {
+  reset(); small = ev(20, 22, 'Airbnb (Not available)') + ev(25, 26, 'Reserved');
+  assert.equal(await free(20, 22), true); assert.equal(await free(25, 26), false);
 });
