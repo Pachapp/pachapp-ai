@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const MYEXPRESS = require('express');
 const MYHTTP = require('axios');
 const nodemailer = require('nodemailer');
-const VERSION = 'v9.3';
+const VERSION = 'v9.5';
 const app = MYEXPRESS();
 const PORT = process.env.PORT || 10000;
 app.use(MYEXPRESS.json());
@@ -566,6 +566,47 @@ async function weatherReply(dates){
   return 'Weather in Meppadi, Wayanad:\n\n' + lines.join('\n') + '\n\nForecast: MET Norway (yr.no)';
 }
 
+// ===== PAYMENT SAFETY (v9.5) =====
+// On 30 Dec 2026 the AI invented a UPI ID and a QR code for a guest. Since then:
+// 1. Every payment question gets the fixed text below. The AI never answers it.
+// 2. Every AI reply and translation is checked. A UPI ID, email, QR, link, phone or account number that is not on our own list is never sent.
+// 3. sendText checks every message once more just before it goes out.
+const PAYMENT_TEXT = 'You can pay the advance in our booking form. Turn on "Pay Advance" there to see our QR code and the exact amount:\n' + BOOKING_FORM + '\n\nPlease pay only with the QR code in that form. Do not pay to any other UPI ID or QR code.\n\nThe advance is not refundable. For help with payment, WhatsApp / Call ' + QR_HELP_PHONE + '.';
+const PAYMENT_TEXT_ML = 'ഞങ്ങളുടെ ബുക്കിംഗ് ഫോമിൽ അഡ്വാൻസ് അടയ്ക്കാം. അതിൽ "Pay Advance" ഓൺ ചെയ്താൽ ഞങ്ങളുടെ QR കോഡും കൃത്യമായ തുകയും കാണാം:\n' + BOOKING_FORM + '\n\nദയവായി ആ ഫോമിലെ QR കോഡിലേക്ക് മാത്രം പണം അയയ്ക്കുക. മറ്റൊരു UPI ID-യിലേക്കോ QR കോഡിലേക്കോ പണം അയയ്ക്കരുത്.\n\nഅഡ്വാൻസ് തിരികെ ലഭിക്കില്ല. പേയ്മെന്റ് സഹായത്തിന് WhatsApp / Call ' + QR_HELP_PHONE + '.';
+const ASK_PERSON_TEXT = 'For this, please call caretaker ' + CARETAKER_NAME + ' at ' + CARETAKER_PHONE + '. He will help you.';
+const PAY_WORDS = /(?<![a-z])(?:qr|utr|upi|g ?pay|google ?pay|phone ?pe|pay ?tm|bhim|ifsc|swift code|bank (?:account|details|transfer)|account (?:number|no|details)|payment link|scan (?:and|to|&) pay)(?![a-z])|ക്യു ?ആർ|ക്യൂ ?ആർ|ക്യുആര്‍|യു ?പി ?ഐ|ഗൂഗിൾ ?പേ|ജി ?പേ|ഫോൺ ?പേ|പേ ?ടിഎം|പേടിഎം|അക്കൗണ്ട് നമ്പ|ബാങ്ക് അക്കൗണ്ട്/i;
+const PAY_QUESTION = /(?<![a-z])(?:(?:how|where) (?:can|do|should|to|shall)(?: i| we)? (?:pay|send (?:the )?(?:money|advance|payment))|(?:pay|send|transfer) (?:the |an )?(?:advance|money|amount)|payment (?:method|option|details|mode)s?|international payment|payment international)(?![a-z])|പേയ്‌?മെന്റ്|പേയ്‌?മെൻ്റ്|പണം (?:അയ|അട)|അഡ്വാൻസ്|(?<![a-z])(?:paisa|cash|advance) (?:engane|evide|ayakk|adakk)/i;
+function isPaymentQuestion(t){ return PAY_WORDS.test(t) || PAY_QUESTION.test(t); }
+function paymentText(m){ return m && m.lang === 'ml' ? PAYMENT_TEXT_ML : PAYMENT_TEXT; }
+
+const SAFE_HOSTS = new Set([BOOKING_FORM, WEBSITE, 'https://pachapp.green'].map(function(u){ return new URL(u).host; }));
+const SAFE_PHONES = [QR_HELP_PHONE, CARETAKER_PHONE, '+971 52 910 0668'].map(function(p){ return p.replace(/\D/g, ''); });
+// Says what is wrong with a text, or '' when it holds only our own links and numbers.
+function unsafeContact(text){
+  let t = String(text || '').normalize('NFKC').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
+    .replace(/[\u0966-\u096F\u0D66-\u0D6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0660-\u0669]/g, function(c){ const n = c.charCodeAt(0); return String(n >= 0x0966 ? (n - 0x0966) % 0x80 : n - 0x0660); });
+  t = t.split(ALBUM_LINK).join(' ');
+  if(/!\[|\bupi:|\bdata:image/i.test(t)) return 'picture or payment link';
+  if(/[^\s@]\s?@\s?[a-z]/i.test(t)) return 'UPI ID or email';
+  for(const m of t.matchAll(/([a-z][a-z0-9+.-]*):\/\/([^\s/?#)\]]*)/gi)){ if(m[1].toLowerCase() !== 'https' || !SAFE_HOSTS.has(m[2].toLowerCase())) return 'link'; }
+  const rest = t.replace(/https:\/\/\S+/gi, ' ');
+  for(const m of rest.matchAll(/(?<![\w.-])((?:[a-z0-9-]+\.)+(?:com|in|org|net|green|me|io|co|app|link|ly|page|shop|site|online|info|gl|ws|ae|uk|us|biz|xyz))(?![a-z0-9-])/gi)){ if(!SAFE_HOSTS.has(m[1].toLowerCase())) return 'link'; }
+  const noDates = rest.replace(/\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}[-\/.]\d{1,2}[-\/.]\d{2,4}\b/g, ' x ');
+  for(const m of noDates.matchAll(/\+?\d(?:[\s().-]{0,2}\d){8,}/g)){
+    const d = m[0].replace(/\D/g, '').replace(/^0+/, '');
+    if(!SAFE_PHONES.some(function(p){ return d === p || (d.length >= 9 && p.endsWith(d)); })) return 'phone or account number';
+  }
+  return '';
+}
+// Checks an answer written by the AI. Anything about paying is replaced by our own text.
+function safeAiReply(out, m){
+  if(!out) return out;
+  if(PAY_WORDS.test(out)){ console.log('AI REPLY REPLACED: payment'); return paymentText(m); }
+  const why = unsafeContact(out);
+  if(why){ console.log('AI REPLY BLOCKED: ' + why); return ASK_PERSON_TEXT; }
+  return out;
+}
+
 // ===== GROK - Hearty - Reply in same language as guest =====
 let groqReady = false;
 if (GROQ_API_KEY || GEMINI_API_KEY) { groqReady = true; console.log('GROQ READY:true'); } else { console.log('GROQ READY:false - GROQ_API_KEY missing'); }
@@ -585,7 +626,7 @@ async function grokReply(userText, mem){
     : guestIsEnglish
     ? ' LANGUAGE RULE (very important): The guest wrote in English. Reply ONLY in English, even if earlier messages were in another language.'
     : ' LANGUAGE RULE (very important): Reply in the SAME language and style the guest used. If the guest wrote English, reply in English. If the guest wrote Malayalam using English letters, reply the same way in English letters. If the guest writes in any other language than English or Malayalam, reply in simple English.';
-  const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' Payment help: ' + QR_HELP_TEXT + langRule + ' You can see the recent conversation, so understand short follow-ups like "and the next day?" from it.' + (mem && mem.checkin && mem.checkout ? ' The guest has already chosen ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' (the system checked these dates). You may mention them, but never say yourself that any date is available.' : '') + ' The date and time in Wayanad now: ' + wayanadNow() + '. CALENDAR RULE (very important): You cannot see the booking calendar. Never say that any date is available, free, vacant or booked. If the guest asks about dates, ask them to type exact dates like "Dec 20 to Dec 22" so the system can check.';
+  const systemPrompt = 'You are Hearty, the AI Assist of Pachapp!!! You work for Pachapp Pool Villa, Wayanad. Talk like a warm human, relaxed, friendly. Never invent facilities. Only use these true facts: ' + AMENITIES_SUMMARY + ' Booking form: ' + BOOKING_FORM + ' PAYMENT RULE (very important): Never write a UPI ID, QR code, bank account, payment link, web link, email or phone number. If the guest asks how to pay, say only that the QR code is in the booking form.' + langRule + ' You can see the recent conversation, so understand short follow-ups like "and the next day?" from it.' + (mem && mem.checkin && mem.checkout ? ' The guest has already chosen ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' (the system checked these dates). You may mention them, but never say yourself that any date is available.' : '') + ' The date and time in Wayanad now: ' + wayanadNow() + '. CALENDAR RULE (very important): You cannot see the booking calendar. Never say that any date is available, free, vacant or booked. If the guest asks about dates, ask them to type exact dates like "Dec 20 to Dec 22" so the system can check.';
   async function ask(sys){
     return (await aiChat(sys, userText, (mem && mem.prior) || [])) || null;
   }
@@ -604,7 +645,7 @@ async function grokReply(userText, mem){
     if(out && _dateish && /(?:is|are|will be|still|currently|be)\s+(?:available|free|vacant|open)\b|available\s+(?:for|on|from)\b|\bvacant\b/i.test(out)){
       out = 'What dates are you planning? Please type them like: Dec 20 to Dec 22, and I will check the calendar for you.';
     }
-    return out;
+    return safeAiReply(out, mem);
   }catch(e){ console.log('GROK ERROR ' + e.message); return null; }
 }
 
@@ -814,6 +855,8 @@ async function translateForGuest(msg, langName, scriptRe){
     }
     const mustKeep = (masked.replace(/\[\[W\d+\]\]/g, '').match(/https?:\/\/\S+|\d[\d,.]*/g) || []).map(function(t){ return t.replace(/[.,]+$/, ''); });
     for(const t of mustKeep){ if(t && out.indexOf(t) === -1) return msg; }
+    const why = unsafeContact(out);
+    if(why){ console.log('TRANSLATION BLOCKED: ' + why); return msg; }
     return out;
   }catch(e){ console.log('TRANSLATE ERROR ' + e.message); return msg; }
 }
@@ -972,9 +1015,9 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
     // Payment / QR
-    if(has(lower, 'qr') || has(lower, 'utr') || (has(lower, 'payment') && has(lower, 'international'))){
-      sendAlert(from, 'payment or QR problem', text);
-      await sendText(from, QR_HELP_TEXT + '\n\n' + PIN_POINTS);
+    if(isPaymentQuestion(text)){
+      sendAlert(from, 'payment or QR question', text);
+      await sendText(from, paymentText(mem));
       return res.sendStatus(200);
     }
        // Price - Full Villa only, form calculates total - if message also has a date, let Dates block handle it
@@ -1048,7 +1091,7 @@ app.post('/webhook', async (req,res)=>{
           await sendCalendar(from, _wanted, 'Sorry, that date is already booked ❌');
           return res.sendStatus(200);
         }
-        await sendText(from, 'Yes - Still AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa for ' + text + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
+        await sendText(from, 'Yes - Still AVAILABLE for ' + fmt(mem.checkin) + ' to ' + fmt(mem.checkout) + ' - Full Villa' + (text.length <= 80 && !unsafeContact(text) ? ' for ' + text : '') + '.\n\nBooking form:\n' + BOOKING_FORM + '\n\nPlease fill it to confirm.');
         return res.sendStatus(200);
       }
       await sendText(from, 'What dates are you planning?');
@@ -1369,6 +1412,8 @@ sendText = async function(to, msg){
 // v7: remember what Hearty said, so the next answer can use the conversation
 const _guardedSend = sendText;
 sendText = async function(to, msg){
+  const why = unsafeContact(msg);
+  if(why){ console.log('MESSAGE BLOCKED before sending: ' + why); msg = ASK_PERSON_TEXT; }
   rememberTurn(memory[to], 'model', msg);
   if(memory[to] && memory[to]._t0) console.log('TIMING reply ready ' + (Date.now() - memory[to]._t0) + ' ms after the guest message arrived');
   return _guardedSend(to, msg);
@@ -1381,4 +1426,4 @@ if(require.main === module){
   setTimeout(ownerCheck, 60000);
   setInterval(ownerCheck, 30*60000);
 }
-module.exports = {app, parseDates, parseDay, toISO, bookingDates, badRows, uncheckedPayments, detectGuest, normalPhone, summariseWeather, isTimeQuestion, isWeatherQuestion, ownerCheck, todayLocal, addDays, _reset: function(){ _bookingsCache = {at: 0, records: null}; _airbnb.at = 0; }, parseIcal};
+module.exports = {app, parseDates, parseDay, toISO, bookingDates, badRows, uncheckedPayments, detectGuest, normalPhone, summariseWeather, isTimeQuestion, isWeatherQuestion, ownerCheck, todayLocal, addDays, _reset: function(){ _bookingsCache = {at: 0, records: null}; _airbnb.at = 0; }, parseIcal, unsafeContact, safeAiReply, isPaymentQuestion};
