@@ -244,3 +244,13 @@ test('calendar picture: a real PNG, with booked and past days marked', () => {
   const png = calendarPng(2027, 0, new Set([1, 2]), 1);
   assert.equal(png.subarray(1, 4).toString(), 'PNG'); assert.equal(png.readUInt32BE(16), 1080);
 });
+
+test('asking for a room without a date gets the calendar picture', async () => {
+  let n = 0;
+  for(const t of ['need a room', 'do you have rooms', 'i want to book a room', 'room booking', 'റൂം ഉണ്ടോ']){
+    reset(); await say('9715000009' + (10 + n++), t); assert.deepEqual(sent.map(x => x.type).filter(Boolean), ['image'], t);
+  }
+  for(const t of ['room rent', 'how many rooms', 'room photos', 'cancel my room booking']){
+    reset(); await say('9715000009' + (10 + n++), t); assert.ok(!sent.some(x => x.type === 'image' && x.image.id), t);
+  }
+});

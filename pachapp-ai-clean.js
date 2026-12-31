@@ -527,6 +527,14 @@ async function sendCalendar(to, day, lead){
   }
 }
 
+// "Need a room", "do you have rooms", "room booking". Not questions about price, photos, facilities or an existing booking.
+function isRoomEnquiry(t){
+  t = String(t).toLowerCase();
+  if(t.length > 80 || /price|rate|rent|cost|charge|how much|how many|photo|pic|video|image|cancel|confirm|my (room )?booking|clean|service|\bac\b|bath/.test(t)) return false;
+  return /\b(need|want|looking for|do you have|have you got|any|book)\b[^.?!]{0,30}\brooms?\b|\brooms?\b[^.?!]{0,20}\b(available|availability|booking|needed|required|vacant|free)\b/.test(t)
+    || /(റൂം|മുറി)[^.?!]{0,30}(ഉണ്ടോ|വേണം|കിട്ടുമോ|ഒഴിവ|ബുക്ക്)/.test(t);
+}
+
 // ===== WAYANAD TIME AND WEATHER (v9) =====
 // Forecast from MET Norway (yr.no): free, no key, up to 9 days ahead. They ask for credit in the message and for
 // the app to say who it is (User-Agent), and not to ask again before the forecast has expired.
@@ -1056,6 +1064,11 @@ app.post('/webhook', async (req,res)=>{
       return res.sendStatus(200);
     }
 
+    // Asking for a room, no date yet: show the calendar picture (v9.8)
+    if(!mem.checkin && isRoomEnquiry(text) && parseDates(text).length===0){
+      await sendCalendar(from, todayLocal());
+      return res.sendStatus(200);
+    }
     // Calendar request, no date in the message
     if((has(lower, 'calendar') || has(lower, 'calender') || has(lower, 'availab') || has(lower, 'free')) && parseDates(text).length===0){
       await sendCalendar(from, todayLocal());
