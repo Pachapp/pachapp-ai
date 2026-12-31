@@ -7,6 +7,7 @@ const nodemailer = require('nodemailer'); let mails = [], mailDown = false, mail
 nodemailer.createTransport = o => { mailAuth = o.auth; return {sendMail: async m => { if(mailDown) throw new Error('mail down'); mails.push(m); }, verify: async () => true}; };
 const test = require('node:test'); const assert = require('node:assert'); const axios = require('axios');
 let rows = [], sent = [], saved = [], columns = null, aiSays = 'Hello', aiCalls = [], weather = null, patched = [], ical = '', small = '', atDown = false;
+let uploads = [], mediaDown = false;
 const fail = (status, error) => Object.assign(new Error('http ' + status), {response: {status, data: {error}}});
 axios.get = async (url) => {
   if(url.includes('airtable')){ if(atDown) throw new Error('down'); return {data: {records: rows}}; }
@@ -16,6 +17,7 @@ axios.get = async (url) => {
 };
 axios.patch = async (url, b) => { patched.push([url, b]); return {data: {}}; };
 axios.post = async (url, b) => {
+  if(url.endsWith('/media')){ if(mediaDown) throw fail(500, {message: 'no'}); uploads.push(b); return {data: {id: 'media1'}}; }
   if(url.includes('graph.facebook')){ sent.push(b); return {data: {messages: [{id: 'wamid'}]}}; }
   if(url.includes('groq')){ aiCalls.push(b); return {data: {choices: [{message: {content: typeof aiSays === 'function' ? aiSays(b) : aiSays}}]}}; }
   if(url.includes('airtable')){
@@ -35,7 +37,7 @@ let mid = 0;
 async function say(from, body){
   sent = []; aiCalls = []; H._reset();
   await fetch(base + '/webhook', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({entry: [{changes: [{value: {messages: [{id: 'm' + (++mid) + 'xxxxxxxx', from, type: 'text', text: {body}}]}}]}]})});
-  await settle(); return sent.filter(x => x.to === from).map(x => x.text ? x.text.body : x.type);
+  await settle(); return sent.filter(x => x.to === from).map(x => x.text ? x.text.body : (x.image && x.image.caption) || x.type);
 }
 const reset = () => { rows = []; sent = []; mails = []; mailDown = false; saved = []; columns = null; patched = []; ical = ''; small = ''; atDown = false; H._reset(); };
 
@@ -77,7 +79,9 @@ test('availability over WhatsApp', async () => {
   rows = [{id: 'r', fields: {Name: 'A', Checkin: day(20), Checkout: day(2)}}];
   assert.match((await say('971500000002', 'is ' + m + ' available'))[0], /already booked ❌/);
   rows = []; assert.match((await say('971500000002', 'is ' + m + ' available'))[0], /^AVAILABLE/);
-  assert.match((await say('971500000002', 'calendar'))[0], /Week 1/);
+  assert.match((await say('971500000002', 'calendar'))[0], /Green is free/);
+  assert.deepEqual(sent.filter(x => x.to).map(x => [x.type, x.image.id]), [['image', 'media1']]);
+  mediaDown = true; assert.match((await say('971500000002', 'calendar'))[0], /Week 1/); mediaDown = false;
 });
 test('photos: 3, then 4, then the website', async () => {
   const n = async t => (await say('971500000003', t));
@@ -231,4 +235,12 @@ test('expense form: Grocery and Veg also take several entries', async () => {
   assert.deepEqual(saved[1], {Date: day(0), Pool: 100, Grocery: 780, Veg: 130});
   columns = null; await post('/api/expenses', {id: 'gv3', date: day(0), Grocery: 50, Veg: 20, maintenance: []}, k);
   assert.deepEqual(saved[2], {Date: day(0), Grocery: 50, Veg: 20}); reset();
+});
+
+test('calendar picture: a real PNG, with booked and past days marked', () => {
+  const {calendarPng, calendarSvg} = require('../calendar-image.js');
+  const svg = calendarSvg(2027, 0, new Set([1, 2, 9]), 2);
+  assert.equal(svg.split('>Booked</text>').length - 1, 3); // days 2 and 9, plus the legend
+  const png = calendarPng(2027, 0, new Set([1, 2]), 1);
+  assert.equal(png.subarray(1, 4).toString(), 'PNG'); assert.equal(png.readUInt32BE(16), 1080);
 });

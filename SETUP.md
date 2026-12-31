@@ -1,4 +1,4 @@
-# Hearty v9.7: settings
+# Hearty v9.8: settings
 
 Hearty works without any of these. Each one switches on one more thing.
 Do them one at a time. Render settings are in: Render > pachapp-ai-1 > Environment.

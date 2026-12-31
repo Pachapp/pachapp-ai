@@ -3,7 +3,8 @@ const crypto = require('crypto');
 const MYEXPRESS = require('express');
 const MYHTTP = require('axios');
 const nodemailer = require('nodemailer');
-const VERSION = 'v9.7';
+const {calendarPng} = require('./calendar-image');
+const VERSION = 'v9.8';
 const app = MYEXPRESS();
 const PORT = process.env.PORT || 10000;
 app.use(MYEXPRESS.json());
@@ -507,11 +508,23 @@ function buildWeekCalendar(year, month, bookedSet){
 }
 
 // Month calendar with an optional first line. The current month follows Indian time.
+// It goes as a picture; if the picture cannot be made or sent, the old text calendar goes instead.
 async function sendCalendar(to, day, lead){
   const y = day.getFullYear(), m = day.getMonth();
-  const cal = buildWeekCalendar(y, m, await getBookedDaysForMonth(y, m));
+  const booked = await getBookedDaysForMonth(y, m);
   const title = day.toLocaleDateString('en-IN', {month:'long', year:'numeric'});
-  await sendText(to, (lead ? lead + '\n\n' : '') + title + '\n\n' + cal + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+  try{
+    const today = todayLocal();
+    const firstFree = y === today.getFullYear() && m === today.getMonth() ? today.getDate() : 1;
+    const id = await uploadImage(calendarPng(y, m, booked, firstFree));
+    let free = firstFree; while(booked.has(free)) free++;
+    const example = new Date(y, m, free).toLocaleDateString('en-US', {month:'short', day:'numeric'});
+    const caption = await inGuestLanguage(to, (lead ? lead + '\n\n' : '') + title + '\n✅ Green is free, ❌ red is booked.\n\nReply with a date you want, e.g. ' + example);
+    await sendImageById(to, id, caption);
+  }catch(e){
+    console.log('CALENDAR PICTURE FAILED, sending text: ' + apiErr(e));
+    await sendText(to, (lead ? lead + '\n\n' : '') + title + '\n\n' + buildWeekCalendar(y, m, booked) + '\n\n✅ Available, ❌ Booked\n\nReply with a date you want, e.g. Dec 6');
+  }
 }
 
 // ===== WAYANAD TIME AND WEATHER (v9) =====
@@ -665,6 +678,19 @@ async function sendText(to, body){
 }
 async function sendImage(to, link, caption){
   await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{link:link, caption:caption||''}}, {headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
+}
+
+async function uploadImage(png){
+  const form = new FormData();
+  form.append('messaging_product', 'whatsapp');
+  form.append('type', 'image/png');
+  form.append('file', new Blob([png], {type: 'image/png'}), 'calendar.png');
+  const r = await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/media', form, {timeout: 15000, headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN}});
+  if(!r.data || !r.data.id) throw new Error('WhatsApp did not take the picture');
+  return r.data.id;
+}
+async function sendImageById(to, id, caption){
+  await MYHTTP.post('https://graph.facebook.com/v22.0/' + PHONE_NUMBER_ID + '/messages', {messaging_product:'whatsapp', to:to, type:'image', image:{id:id, caption:caption}}, {timeout: 15000, headers:{Authorization:'Bearer ' + WHATSAPP_TOKEN, 'Content-Type':'application/json'}});
 }
 
 // ===== VOICE FIX - Malayalam voice notes =====
@@ -1433,11 +1459,14 @@ sendText = async function(to, msg){
     msg = 'For tourist places nearby, please check here:\nhttps://pachapp.green/here-around/';
     return _oldSendText(to, msg);
   }
-  const _g = memory[to];
-  if(_g && _g.lang === 'ml' && !/[\u0D00-\u0D7F]/.test(msg)){ msg = await translateForGuest(msg, 'Malayalam', /[\u0D00-\u0D7F]/); }
-  else if(_g && _g.lang === 'other' && _g.langName && !(_g.langRe && _g.langRe.test(msg))){ msg = await translateForGuest(msg, _g.langName, _g.langRe || null); }
-  return _oldSendText(to, msg);
+  return _oldSendText(to, await inGuestLanguage(to, msg));
 };
+async function inGuestLanguage(to, msg){
+  const _g = memory[to];
+  if(_g && _g.lang === 'ml' && !/[\u0D00-\u0D7F]/.test(msg)) return translateForGuest(msg, 'Malayalam', /[\u0D00-\u0D7F]/);
+  if(_g && _g.lang === 'other' && _g.langName && !(_g.langRe && _g.langRe.test(msg))) return translateForGuest(msg, _g.langName, _g.langRe || null);
+  return msg;
+}
 
 // v7: remember what Hearty said, so the next answer can use the conversation
 const _guardedSend = sendText;
