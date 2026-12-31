@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const MYEXPRESS = require('express');
 const MYHTTP = require('axios');
 const nodemailer = require('nodemailer');
-const VERSION = 'v9.5';
+const VERSION = 'v9.7';
 const app = MYEXPRESS();
 const PORT = process.env.PORT || 10000;
 app.use(MYEXPRESS.json());
@@ -1311,6 +1311,8 @@ app.post('/api/owner/paid', ownerOnly, async (req,res)=>{
 // Off until EXPENSE_KEY (12 or more letters and numbers) is set in Render. The link is /expenses#KEY.
 // It can only add one row to the Airtable table Expenses. It cannot read, change or delete anything.
 const EXPENSE_KEY = String(process.env.EXPENSE_KEY || '').trim();
+// These hold several entries (what + amount): the sum goes to the column, the lines to "<column> details".
+const EXPENSE_LISTS = ['Grocery', 'Veg', 'Maintenance'];
 const EXPENSE_FIELDS = ['KSEB', 'Petrol', 'Pool', 'Grocery', 'Veg', 'OD'];
 const _expTries = {hour: 0, n: 0};
 const _expDone = new Map();
@@ -1332,10 +1334,14 @@ app.post('/api/expenses', async (req,res)=>{
     if(!day || day > todayLocal() || day < addDays(todayLocal(), -60)) return res.json({ok:false, error:'Please check the date.'});
     const fields = {Date: toISO(day)}; let total = 0;
     for(const k of EXPENSE_FIELDS){ const n = money(b[k]); if(n){ fields[k] = n; total += n; } }
-    const items = (Array.isArray(b.maintenance) ? b.maintenance : []).slice(0, 30).map(function(x){ return {what: x && x.what ? oneLine(x.what, 60) : 'No description', amount: money(x && x.amount)}; }).filter(function(x){ return x.amount; });
-    if(items.length){
-      fields.Maintenance = items.reduce(function(a, x){ return a + x.amount; }, 0); total += fields.Maintenance;
-      fields['Maintenance details'] = items.map(function(x){ return x.what + ': ' + x.amount; }).join('\n');
+    for(const k of EXPENSE_LISTS){
+      // b.maintenance is what a page opened before v9.7 still sends.
+      const raw = (b.items && b.items[k]) || (k === 'Maintenance' && b.maintenance);
+      const items = (Array.isArray(raw) ? raw : []).slice(0, 30).map(function(x){ return {what: x && x.what ? oneLine(x.what, 60) : 'No description', amount: money(x && x.amount)}; }).filter(function(x){ return x.amount; });
+      if(!items.length) continue;
+      const sum = items.reduce(function(a, x){ return a + x.amount; }, 0);
+      total += sum - (fields[k] || 0); fields[k] = sum;
+      fields[k + ' details'] = items.map(function(x){ return x.what + ': ' + x.amount; }).join('\n');
     }
     if(!total) return res.json({ok:false, error:'Please type at least one amount.'});
     // The same form sent twice (weak signal, double tap) is saved once.
@@ -1349,15 +1355,39 @@ app.post('/api/expenses', async (req,res)=>{
 });
 async function saveExpense(fields){
   const url = 'https://api.airtable.com/v0/' + AIRTABLE_BASE_ID + '/Expenses';
-  try{ await MYHTTP.post(url, {records:[{fields: fields}]}, airtableHeaders()); }
-  catch(e){
-    // Without the text column "Maintenance details" the amounts are still saved, only the descriptions are not.
-    if(!(e && e.response && e.response.status === 422 && fields['Maintenance details'] && /Maintenance details/.test(apiErr(e)))) throw e;
-    console.log('EXPENSES: the column "Maintenance details" is missing in Airtable');
-    const less = Object.assign({}, fields); delete less['Maintenance details'];
-    await MYHTTP.post(url, {records:[{fields: less}]}, airtableHeaders());
+  const f = Object.assign({}, fields);
+  for(;;){
+    try{ await MYHTTP.post(url, {records:[{fields: f}]}, airtableHeaders()); break; }
+    catch(e){
+      // Without a "... details" text column the amounts are still saved, only the descriptions are not.
+      const gone = e && e.response && e.response.status === 422 && EXPENSE_LISTS.map(function(k){ return k + ' details'; }).find(function(k){ return f[k] && apiErr(e).includes(k); });
+      if(!gone) throw e;
+      console.log('EXPENSES: the column "' + gone + '" is missing in Airtable'); delete f[gone];
+    }
   }
   console.log('EXPENSE SAVED for ' + fields.Date);
+}
+
+// ----- Every night at 10:30 PM (India): send the caretaker the link of the expense form (v9.6) -----
+// Off until EXPENSE_KEY and EXPENSE_TEMPLATE (the approved Meta template) are both set in Render.
+const EXPENSE_TEMPLATE = String(process.env.EXPENSE_TEMPLATE || '').trim();
+const EXPENSE_TEMPLATE_LANG = process.env.EXPENSE_TEMPLATE_LANG || 'en';
+const EXPENSE_PAGE = 'https://pachapp-ai-1.onrender.com/expenses#';
+let _expenseSentDay = '';
+async function expenseReminder(now){
+  if(EXPENSE_KEY.length < 12 || !EXPENSE_TEMPLATE) return false;
+  const t = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Kolkata', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).formatToParts(now || new Date()).reduce(function(a, x){ a[x.type] = x.value; return a; }, {});
+  const day = t.year + '-' + t.month + '-' + t.day;
+  // 10:30 to 10:59 PM, so a short restart of the server does not lose the message.
+  if(t.hour !== '22' || +t.minute < 30 || _expenseSentDay === day) return false;
+  _expenseSentDay = day;
+  const link = EXPENSE_PAGE + encodeURIComponent(EXPENSE_KEY);
+  const free = canSendText(ALERT_PHONE);
+  const way = await notify(ALERT_PHONE, 'Hello ' + CARETAKER_NAME + ', please fill in today\'s expenses for Pachapp Pool Villa here:\n' + link + '\n\nIf there were no expenses today, you can ignore this message.', EXPENSE_TEMPLATE, EXPENSE_TEMPLATE_LANG, [link]);
+  console.log('EXPENSE FORM MESSAGE ' + (way || 'FAILED'));
+  // Plain text outside the 24 hours does not arrive, so the owner is told.
+  if(way !== 'template' && !(way === 'text' && free)) await emailOwner('Expense form not sent to ' + CARETAKER_NAME, 'WhatsApp did not accept tonight\'s expense form message to ' + CARETAKER_NAME + '. Please send the form link by hand today.');
+  return way;
 }
 
 // ----- Every 30 minutes: warn the owner about wrong dates. Once a day after 9 AM (India): payments not checked yet. -----
@@ -1425,5 +1455,6 @@ if(require.main === module){
   if(mailer) mailer.verify().then(function(){ console.log('EMAIL ALERTS READY'); }, function(e){ console.log('EMAIL ALERTS NOT WORKING: ' + String((e && e.message) || e).slice(0, 200)); });
   setTimeout(ownerCheck, 60000);
   setInterval(ownerCheck, 30*60000);
+  setInterval(function(){ expenseReminder().catch(function(e){ console.log('EXPENSE FORM MESSAGE ERROR ' + apiErr(e)); }); }, 60000);
 }
-module.exports = {app, parseDates, parseDay, toISO, bookingDates, badRows, uncheckedPayments, detectGuest, normalPhone, summariseWeather, isTimeQuestion, isWeatherQuestion, ownerCheck, todayLocal, addDays, _reset: function(){ _bookingsCache = {at: 0, records: null}; _airbnb.at = 0; }, parseIcal, unsafeContact, safeAiReply, isPaymentQuestion};
+module.exports = {app, parseDates, parseDay, toISO, bookingDates, badRows, uncheckedPayments, detectGuest, normalPhone, summariseWeather, isTimeQuestion, isWeatherQuestion, ownerCheck, expenseReminder, todayLocal, addDays, _reset: function(){ _bookingsCache = {at: 0, records: null}; _airbnb.at = 0; }, parseIcal, unsafeContact, safeAiReply, isPaymentQuestion};

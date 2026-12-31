@@ -1,4 +1,4 @@
-# Hearty v9.5: settings
+# Hearty v9.7: settings
 
 Hearty works without any of these. Each one switches on one more thing.
 Do them one at a time. Render settings are in: Render > pachapp-ai-1 > Environment.
@@ -67,8 +67,20 @@ Open https://pachapp-ai-1.onrender.com/ . It should end with the version named a
 ## For developers
 `npm test` runs all checks without internet. The Dockerfile starts `pachapp-ai-clean.js`; `render.yaml` still names the old `pachapp-ai-cloud.js` and was left as it is. Old backup copies are in `old/`.
 
-## 6. Expense form for the caretaker (Render)
+## 7. Expense form for the caretaker (Render)
 `EXPENSE_KEY` = 12 or more letters and numbers, no spaces. It is the secret part of the link, so do not put it in GitHub.
 The link for the caretaker is then https://pachapp-ai-1.onrender.com/expenses#KEY (with your own key after the #).
-In Airtable, table Expenses, add the column `Maintenance details` (long text). Without it the amounts are still saved, only the descriptions are not.
+In Airtable, table Expenses, add the columns `Maintenance details`, `Grocery details` and `Veg details` (long text). Without them the amounts are still saved, only the descriptions are not.
 To stop an old link, change the key.
+
+### Nightly WhatsApp message at 10:30 PM (India)
+Needs one more approved template (Meta > WhatsApp Manager > Message templates). Category: Utility. Language: English (code `en`).
+
+**expense_form** (for the caretaker)
+
+> Hello Sreejith, today's expense form for Pachapp Pool Villa is ready. Open this link to fill it in: {{1}} If there were no expenses today, you can ignore this message.
+
+Sample for {{1}}: https://pachapp-ai-1.onrender.com/expenses#SAMPLE (never the real key)
+
+When Meta approves it, add in Render: `EXPENSE_TEMPLATE` = expense_form
+If Meta shows English (US), also add `EXPENSE_TEMPLATE_LANG` = en_US. To stop the nightly message, remove `EXPENSE_TEMPLATE`.

@@ -64,38 +64,42 @@ const rs=n=>'₹'+n.toLocaleString('en-IN');
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date());
 const nice=d=>new Date(d+'T12:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'long',year:'numeric'});
 const box=(id,label)=>el('span',{className:'b'},'₹',el('input',{id:id||'',type:'text',inputMode:'numeric',autocomplete:'off',ariaLabel:label}));
-let sum,items,sendId;
-function addItem(focus){
-  const w=el('input',{className:'w',placeholder:'What for?',maxLength:60,ariaLabel:'Maintenance: what for'}),x=el('button',{type:'button',className:'x',textContent:'×',ariaLabel:'Remove this line'});
-  const it=el('div',{className:'it'},w,box('','Maintenance: amount'),x);
-  x.onclick=()=>{it.remove();if(!items.querySelector('.it'))addItem();count()};
+const LISTS={Grocery:'Item name',Veg:'Item name',Maintenance:'What for?'};
+let lists,sendId;
+function addItem(n,focus){
+  const items=lists[n].items;
+  const w=el('input',{className:'w',placeholder:LISTS[n],maxLength:60,ariaLabel:n+': '+LISTS[n]}),x=el('button',{type:'button',className:'x',textContent:'×',ariaLabel:'Remove this line'});
+  const it=el('div',{className:'it'},w,box('',n+': amount'),x);
+  x.onclick=()=>{it.remove();if(!items.querySelector('.it'))addItem(n);count()};
   items.insertBefore(it,items.lastChild);if(focus)w.focus();
 }
 function build(){
-  $('rows').textContent='';sendId=Date.now()+'-'+Math.random().toString(36).slice(2);
+  $('rows').textContent='';lists={};sendId=Date.now()+'-'+Math.random().toString(36).slice(2);
   for(const[n,ml]of ROWS){
     const name=[el('b',{textContent:n}),el('small',{lang:'ml',textContent:ml})];
-    if(n!=='Maintenance'){$('rows').append(el('div',{className:'r'},el('label',{htmlFor:n},...name),box(n,n)));continue}
-    sum=el('output',{textContent:'0'});
-    const add=el('button',{type:'button',className:'add',textContent:'+ Add another'});add.onclick=()=>addItem(true);
-    items=el('div',{className:'items'},add);
-    $('rows').append(el('div',{className:'r'},el('div',{className:'n'},...name),el('span',{className:'b sum'},'₹',sum)),items);addItem();
+    if(!LISTS[n]){$('rows').append(el('div',{className:'r'},el('label',{htmlFor:n},...name),box(n,n)));continue}
+    const sum=el('output',{textContent:'0'});
+    const add=el('button',{type:'button',className:'add',textContent:'+ Add another'});add.onclick=()=>addItem(n,true);
+    const items=el('div',{className:'items'},add);
+    $('rows').append(el('div',{className:'r'},el('div',{className:'n'},...name),el('span',{className:'b sum'},'₹',sum)),items);lists[n]={sum,items};addItem(n);
   }
   $('date').max=today();$('date').value=today();showDay();count();
 }
 function showDay(){if(!$('date').value)$('date').value=today();$('day').textContent=nice($('date').value)}
-const lines=()=>[...items.querySelectorAll('.it')].map(i=>({what:i.querySelector('.w').value.trim(),amount:num(i.querySelector('.b input'))}));
+const lines=n=>[...lists[n].items.querySelectorAll('.it')].map(i=>({what:i.querySelector('.w').value.trim(),amount:num(i.querySelector('.b input'))}));
 function count(){
-  const m=lines().reduce((a,l)=>a+l.amount,0);sum.textContent=m.toLocaleString('en-IN');
-  const t=ROWS.reduce((a,[n])=>a+(n==='Maintenance'?m:num($(n))),0);$('total').textContent=rs(t);return t;
+  const t=ROWS.reduce((a,[n])=>{
+    if(!LISTS[n])return a+num($(n));
+    const m=lines(n).reduce((x,l)=>x+l.amount,0);lists[n].sum.textContent=m.toLocaleString('en-IN');return a+m;
+  },0);$('total').textContent=rs(t);return t;
 }
 $('date').onchange=showDay;$('rows').oninput=()=>{count();$('msg').textContent=''};
 $('form').onsubmit=async e=>{
-  e.preventDefault();const total=count(),l=lines();
-  if(l.some(x=>x.what&&!x.amount)){$('msg').textContent='Please type the amount for each maintenance entry.';return}
+  e.preventDefault();const total=count(),bad=Object.keys(LISTS).find(n=>lines(n).some(x=>x.what&&!x.amount));
+  if(bad){$('msg').textContent='Please type the amount for each '+bad+' entry.';return}
   if(!total){$('msg').textContent='Please type at least one amount.';return}
-  const body={id:sendId,date:$('date').value,maintenance:l.filter(x=>x.amount)};
-  for(const[n]of ROWS)if(n!=='Maintenance')body[n]=num($(n));
+  const body={id:sendId,date:$('date').value,items:{}};
+  for(const[n]of ROWS)if(LISTS[n])body.items[n]=lines(n).filter(x=>x.amount);else body[n]=num($(n));
   $('save').disabled=true;$('save').textContent='Saving…';$('msg').textContent='';let j;
   try{j=await(await fetch('/api/expenses',{method:'POST',headers:{'Content-Type':'application/json','x-expense-key':encodeURIComponent(key)},body:JSON.stringify(body)})).json()}
   catch(x){j={ok:false,error:'No connection. Nothing is lost. Please press Save again.'}}
@@ -103,8 +107,8 @@ $('form').onsubmit=async e=>{
   if(!j.ok){$('msg').textContent=j.error;return}
   const L=$('list');L.textContent='';const row=(a,n,c)=>L.append(el('div',{className:c||''},el('dt',{textContent:a}),el('dd',{textContent:rs(n)})));
   for(const[n]of ROWS){
-    const a=n==='Maintenance'?body.maintenance.reduce((s,x)=>s+x.amount,0):body[n];if(!a)continue;row(n,a);
-    if(n==='Maintenance')body.maintenance.forEach(x=>row(x.what||'No description',x.amount,'s'));
+    const a=LISTS[n]?body.items[n].reduce((s,x)=>s+x.amount,0):body[n];if(!a)continue;row(n,a);
+    if(LISTS[n])body.items[n].forEach(x=>row(x.what||'No description',x.amount,'s'));
   }
   row('Total',total,'all');$('doneDay').textContent=nice(body.date);$('form').hidden=true;$('done').hidden=false;scrollTo(0,0);
 };

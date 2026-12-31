@@ -2,7 +2,7 @@
 process.env.AIRTABLE_TOKEN = 'x'; process.env.WHATSAPP_TOKEN = 'x'; process.env.PHONE_NUMBER_ID = '1';
 process.env.GROQ_API_KEY = 'x'; process.env.AIRBNB_ICAL_URL = 'https://airbnb.test/full.ics'; process.env.AIRBNB_ROOMS_ICAL_URL = 'https://airbnb.test/2.ics, https://airbnb.test/3.ics'; process.env.OWNER_PHONE = '910000000001'; process.env.OWNER_PASSWORD = 'test password'; process.env.ALERT_PHONE = '910000000002';
 process.env.ALERT_TEMPLATE = 'hearty_alert'; process.env.GUEST_TEMPLATE = 'booking_received';
-process.env.EXPENSE_KEY = 'abcdef123456'; process.env.OWNER_EMAIL = 'owner@example.com'; process.env.GMAIL_APP_PASSWORD = 'abcd efgh ijkl mnop';
+process.env.EXPENSE_KEY = 'abcdef123456'; process.env.EXPENSE_TEMPLATE = 'expense_form'; process.env.OWNER_EMAIL = 'owner@example.com'; process.env.GMAIL_APP_PASSWORD = 'abcd efgh ijkl mnop';
 const nodemailer = require('nodemailer'); let mails = [], mailDown = false, mailAuth = null;
 nodemailer.createTransport = o => { mailAuth = o.auth; return {sendMail: async m => { if(mailDown) throw new Error('mail down'); mails.push(m); }, verify: async () => true}; };
 const test = require('node:test'); const assert = require('node:assert'); const axios = require('axios');
@@ -187,6 +187,18 @@ test('expense form: maintenance entries are added up and saved once', async () =
   assert.equal((await post('/api/expenses', Object.assign({}, b, {id: 'three'}), k)).j.ok, true); assert.equal(saved[1].Maintenance, 570);
   assert.equal((await fetch(base + '/expenses')).status, 200); reset();
 });
+test('expense form link goes to the caretaker once a night at 10:30 PM India time', async () => {
+  reset(); const at = t => new Date('2031-01-' + t + ':00+05:30');
+  for(const t of ['05T22:29', '05T10:30', '05T23:00']) assert.equal(await H.expenseReminder(at(t)), false, t);
+  assert.equal(sent.length, 0);
+  assert.equal(await H.expenseReminder(at('05T22:30')), 'template'); assert.equal(await H.expenseReminder(at('05T22:31')), false);
+  assert.equal(sent.length, 1); assert.equal(sent[0].to, process.env.ALERT_PHONE); assert.equal(sent[0].template.name, 'expense_form');
+  assert.equal(sent[0].template.components[0].parameters[0].text, 'https://pachapp-ai-1.onrender.com/expenses#abcdef123456');
+  assert.equal(await H.expenseReminder(at('06T22:45')), 'template'); assert.equal(sent.length, 2); assert.equal(mails.length, 0);
+  const real = axios.post; axios.post = async (u, b) => { if(b.type === 'template') throw fail(400, {code: 132001, message: 'no template'}); return real(u, b); };
+  try{ await H.expenseReminder(at('07T22:30')); } finally { axios.post = real; }
+  assert.equal(mails.length, 1); assert.match(mails[0].subject, /not sent to Sreejith/); assert.ok(!JSON.stringify(mails[0]).includes('abcdef123456')); reset();
+});
 const FAKE = 'QR കോഡ് ഇവിടെ ![UPI](https://api.qrserver.com/v1/create-qr-code/?data=upi://pay?pa=pachapp@upi&pn=Pachapp) +91 99619 17169';
 test('payment questions never reach the AI', async () => {
   reset(); aiSays = FAKE; let n = 0;
@@ -208,4 +220,15 @@ test('our own texts, links, numbers, prices and dates pass the check', async () 
   for(const ok of ['Call Sreejith at +91 89436 66911', 'WhatsApp +919961917169', '99619 17169', 'Form: https://pachapp-ai-1.onrender.com/booking-form.html', 'See www.pachapp.green or https://pachapp.green/here-around/', '20/12/2026 to 22-12-2026', '2026-12-31 to 2027-01-01', 'Rs 6400 - 8000 - 9600', 'Rs 6400/8000/9600 for 8 people', 'Check-in 2 PM, check-out 12 PM.Pool 7 AM']) assert.equal(H.unsafeContact(ok), '', ok);
   reset(); aiSays = 'We have a lovely garden.'; let n = 0;
   for(const q of ['what facilities', 'more photos', 'tourist places', 'which album', 'help', 'price', 'pickup', 'what makes pachapp special', 'calendar', 'do you have a garden there']) assert.ok(!(await say('9715000003' + (10 + n++), q)).some(x => /^For this, please call/.test(x)), q);
+});
+test('expense form: Grocery and Veg also take several entries', async () => {
+  reset(); const k = {'x-expense-key': 'abcdef123456'};
+  const b = {id: 'gv1', date: day(0), Pool: 100, items: {Grocery: [{what: 'Rice', amount: 600}, {what: 'Oil', amount: 180}], Veg: [{what: 'Onion', amount: 90}, {what: '', amount: 40}], Maintenance: []}};
+  assert.deepEqual((await post('/api/expenses', b, k)).j, {ok: true, total: 1010});
+  assert.deepEqual(saved[0], {Date: day(0), Pool: 100, Grocery: 780, 'Grocery details': 'Rice: 600\nOil: 180', Veg: 130, 'Veg details': 'Onion: 90\nNo description: 40'});
+  columns = ['Date', 'Pool', 'Grocery', 'Veg'];
+  assert.deepEqual((await post('/api/expenses', Object.assign({}, b, {id: 'gv2'}), k)).j, {ok: true, total: 1010});
+  assert.deepEqual(saved[1], {Date: day(0), Pool: 100, Grocery: 780, Veg: 130});
+  columns = null; await post('/api/expenses', {id: 'gv3', date: day(0), Grocery: 50, Veg: 20, maintenance: []}, k);
+  assert.deepEqual(saved[2], {Date: day(0), Grocery: 50, Veg: 20}); reset();
 });
