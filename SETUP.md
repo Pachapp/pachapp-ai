@@ -1,4 +1,4 @@
-# Hearty v9.6: settings
+# Hearty v9.7: settings
 
 Hearty works without any of these. Each one switches on one more thing.
 Do them one at a time. Render settings are in: Render > pachapp-ai-1 > Environment.
@@ -70,7 +70,7 @@ Open https://pachapp-ai-1.onrender.com/ . It should end with the version named a
 ## 7. Expense form for the caretaker (Render)
 `EXPENSE_KEY` = 12 or more letters and numbers, no spaces. It is the secret part of the link, so do not put it in GitHub.
 The link for the caretaker is then https://pachapp-ai-1.onrender.com/expenses#KEY (with your own key after the #).
-In Airtable, table Expenses, add the column `Maintenance details` (long text). Without it the amounts are still saved, only the descriptions are not.
+In Airtable, table Expenses, add the columns `Maintenance details`, `Grocery details` and `Veg details` (long text). Without them the amounts are still saved, only the descriptions are not.
 To stop an old link, change the key.
 
 ### Nightly WhatsApp message at 10:30 PM (India)

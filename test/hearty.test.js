@@ -221,3 +221,14 @@ test('our own texts, links, numbers, prices and dates pass the check', async () 
   reset(); aiSays = 'We have a lovely garden.'; let n = 0;
   for(const q of ['what facilities', 'more photos', 'tourist places', 'which album', 'help', 'price', 'pickup', 'what makes pachapp special', 'calendar', 'do you have a garden there']) assert.ok(!(await say('9715000003' + (10 + n++), q)).some(x => /^For this, please call/.test(x)), q);
 });
+test('expense form: Grocery and Veg also take several entries', async () => {
+  reset(); const k = {'x-expense-key': 'abcdef123456'};
+  const b = {id: 'gv1', date: day(0), Pool: 100, items: {Grocery: [{what: 'Rice', amount: 600}, {what: 'Oil', amount: 180}], Veg: [{what: 'Onion', amount: 90}, {what: '', amount: 40}], Maintenance: []}};
+  assert.deepEqual((await post('/api/expenses', b, k)).j, {ok: true, total: 1010});
+  assert.deepEqual(saved[0], {Date: day(0), Pool: 100, Grocery: 780, 'Grocery details': 'Rice: 600\nOil: 180', Veg: 130, 'Veg details': 'Onion: 90\nNo description: 40'});
+  columns = ['Date', 'Pool', 'Grocery', 'Veg'];
+  assert.deepEqual((await post('/api/expenses', Object.assign({}, b, {id: 'gv2'}), k)).j, {ok: true, total: 1010});
+  assert.deepEqual(saved[1], {Date: day(0), Pool: 100, Grocery: 780, Veg: 130});
+  columns = null; await post('/api/expenses', {id: 'gv3', date: day(0), Grocery: 50, Veg: 20, maintenance: []}, k);
+  assert.deepEqual(saved[2], {Date: day(0), Grocery: 50, Veg: 20}); reset();
+});
